@@ -853,14 +853,20 @@ test("有预设但无默认值时，省略预设给中文错误，显式预设�
   await service.dispose();
 });
 
-test("宿主 defaultId 为 undefined（0.2.3-alpha.3 未配置默认预设）时视作未设置默认预设", async () => {
-  const agentPresets = {
-    defaultId: undefined,
-    composedPreset: () => "",
+test("宿主 defaultId 为原型 getter 且返回 undefined（0.2.3-alpha.3 AgentPresetRegistry）时视作未设置默认预设", async () => {
+  class FakeAgentPresetRegistry {
+    get defaultId(): string | undefined {
+      return undefined;
+    }
+    composedPreset(): string {
+      return "";
+    }
     async remoteExportList() {
       return { presets: [{ id: "standard" }, { id: "ptc" }] };
-    },
-  };
+    }
+  }
+  const agentPresets = new FakeAgentPresetRegistry();
+  assert.equal(Object.hasOwn(agentPresets, "defaultId"), false);
   const { service } = await makeService({}, {}, { agentPresets });
   assert.equal(service.defaultAgentPreset(), "");
   const scope = { sessionId: "session_1", creatorKind: "web" as const, hostWide: true };
@@ -877,6 +883,17 @@ test("宿主 defaultId 为 undefined（0.2.3-alpha.3 未配置默认预设）时
   await assert.rejects(() => service.create(scope, base), /请显式指定 agent_preset/);
   const created = await service.create(scope, { ...base, agentPreset: "ptc" });
   assert.equal(created.agentPreset, "ptc");
+  await service.dispose();
+});
+
+test("宿主以自有属性显式声明 defaultId 为 undefined（无 remoteExportList）时也视作未设置默认预设", async () => {
+  const agentPresets = {
+    defaultId: undefined,
+    composedPreset: () => "",
+  };
+  assert.equal(Object.hasOwn(agentPresets, "defaultId"), true);
+  const { service } = await makeService({}, {}, { agentPresets });
+  assert.equal(service.defaultAgentPreset(), "");
   await service.dispose();
 });
 
