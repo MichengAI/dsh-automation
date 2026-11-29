@@ -30,8 +30,8 @@ export declare function needsHumanApproval(exec: {
 export declare function humanApprovalReason(toolName: string): string;
 /**
  * 判断 Agent 是否为应挂载管理工具的顶层根会话。
- * 旧宿主沿用 ctx.agents.roots()；新宿主按会话 origin/delegationDepth、
- * 运行选项 subagentDepth 以及可选 subagents.rootOf() 共同拦截子代理。
+ * 旧宿主沿用 ctx.agents.roots()；新宿主按会话 origin（拦截 subagent/side 等非空来源）、
+ * delegationDepth、运行选项 subagentDepth 以及可选 subagents.rootOf() 共同拦截非根会话。
  */
 export declare function isRootAgent(ctx: Context, agent: any): boolean;
 export declare function apply(ctx: Context, rawConfig: Config): Promise<void>;

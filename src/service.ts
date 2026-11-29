@@ -357,8 +357,14 @@ export class AutomationService {
     if (service === undefined) return "standard";
     try {
       const id = service.defaultId;
-      // 显式空串代表宿主声明了零预设；字段缺失/非字符串按旧宿主回退。
+      // 显式空串或新版宿主显式声明 defaultId 为 undefined，均代表未配置默认预设。
       if (typeof id === "string") return id.trim();
+      if (
+        id === undefined &&
+        (Object.hasOwn(service, "defaultId") || typeof service.remoteExportList === "function")
+      ) {
+        return "";
+      }
     } catch {
       // 读取失败时保留旧宿主回退，避免把临时异常当成「零预设」。
     }

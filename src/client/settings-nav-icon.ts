@@ -42,11 +42,15 @@ export function applySettingsNavIcon(button: HTMLButtonElement, labels: () => re
   const text = (button.textContent ?? '').replace(/\s+/g, ' ').trim()
   const isOwn = wantedLabels(labels).has(text)
   if (isOwn) {
-    // 只认宿主插槽容器（span[class*=navIcon]）。老宿主把 navIcon 类挂在宿主自己的
-    // <svg> 上（菜单行 = [<svg class="…navIcon">, <span class="…navLabel">]），
-    // 用宽判据 [class*=navIcon] 会把原生图标误判成插槽容器，于是永远不写 marker，
-    // 时钟图标退回宿主默认齿轮。
-    const hasSlotIcon = Boolean(button.querySelector?.('span[class*="navIcon"]'))
+    // 只认宿主插槽容器（span[class*=navIcon]）并排除窄屏侧栏抽屉（aside / panelGlyph）。
+    // 老宿主把 navIcon 类挂在宿主自己的 <svg> 上（菜单行 = [<svg class="…navIcon">,...]），
+    // 用宽判据 [class*=navIcon] 会把原生图标误判成插槽容器；而窄屏侧栏抽屉也是
+    // [role="dialog"] nav button，若不排除 panelGlyph / aside 会给侧栏面板行叠加第二个时钟图标。
+    const hasSlotIcon = Boolean(
+      button.querySelector?.('span[class*="navIcon"]') ||
+      button.querySelector?.('span[class*="panelGlyph"]') ||
+      button.closest?.('aside'),
+    )
     if (hasSlotIcon) {
       if (button.hasAttribute(SETTINGS_NAV_ICON_MARKER)) {
         button.removeAttribute(SETTINGS_NAV_ICON_MARKER)

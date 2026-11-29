@@ -10,8 +10,8 @@ export interface AgentPresetRoster {
     readonly presets: readonly AgentPresetOption[];
 }
 export interface AgentPresetService {
-    /** 未指定预设时，新会话默认使用它。 */
-    readonly defaultId: string;
+    /** 未指定预设时，新会话默认使用它；未配置默认预设时为 undefined。 */
+    readonly defaultId?: string | undefined;
     /** 读取当前声明名册，含激活失败的项。 */
     remoteExportList(): Promise<AgentPresetRoster>;
     /** 读取存活会话已绑定的预设 id。 */

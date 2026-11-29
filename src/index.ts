@@ -93,8 +93,8 @@ function listLiveAgents(ctx: Context): readonly any[] {
 
 /**
  * 判断 Agent 是否为应挂载管理工具的顶层根会话。
- * 旧宿主沿用 ctx.agents.roots()；新宿主按会话 origin/delegationDepth、
- * 运行选项 subagentDepth 以及可选 subagents.rootOf() 共同拦截子代理。
+ * 旧宿主沿用 ctx.agents.roots()；新宿主按会话 origin（拦截 subagent/side 等非空来源）、
+ * delegationDepth、运行选项 subagentDepth 以及可选 subagents.rootOf() 共同拦截非根会话。
  */
 export function isRootAgent(ctx: Context, agent: any): boolean {
   const agents = ctx.agents as { roots?(): readonly any[] } | undefined
@@ -105,7 +105,8 @@ export function isRootAgent(ctx: Context, agent: any): boolean {
     readonly origin?: unknown
     readonly delegationDepth?: unknown
   } | undefined
-  if (header?.origin === 'subagent') return false
+  // 真实宿主仅对子代理/旁路会话等非根会话写入 origin；判空可同时拦截后续扩展的后台来源枚举。
+  if (header?.origin !== undefined) return false
   if (typeof header?.delegationDepth === 'number' && header.delegationDepth > 0) return false
   if (typeof agent?.options?.subagentDepth === 'number' && agent.options.subagentDepth > 0) return false
 

@@ -47,7 +47,36 @@ class FixedAdapter extends LlmAdapter {
   }
 }
 
-const hostVersion = process.env.DSH_TEST_VERSION ?? "0.2.3-alpha.2";
+async function ensureToolRuntimeReady(ctx) {
+  const toolsDir = dirname(requireResolver.resolve("@deepseek-ai/dsh-tools"));
+  const pipelineUrl = pathToFileURL(join(toolsDir, "pipeline.js")).href;
+  if (typeof ctx.tools?.setRoot === "function") {
+    const { NativeToolRegistry } = await import(pipelineUrl);
+    ctx.tools.setRoot(new NativeToolRegistry());
+    return;
+  }
+  if (typeof ctx.tools?.setExecutor === "function") {
+    try {
+      const indexUrl = pathToFileURL(join(toolsDir, "index.js")).href;
+      const { ToolExecutionPipeline, executeToolBatch } = await import(pipelineUrl);
+      const toolsMod = await import(indexUrl);
+      const pipeline = new ToolExecutionPipeline(ctx);
+      ctx.tools.setExecutor({
+        describe: (tools) => ({ schemas: tools.map((d) => toolsMod.projectToolSchema ? toolsMod.projectToolSchema(d, false) : []) }),
+        execute: async (input) => {
+          const isSingleCall = !input.calls && input.name;
+          const batchInput = isSingleCall
+            ? { ...input, calls: [{ id: input.callId, name: input.name, arguments: JSON.stringify(input.arguments ?? {}) }] }
+            : input;
+          const outcome = await executeToolBatch(batchInput, pipeline, () => 10);
+          return isSingleCall ? (outcome.results[0]?.result ?? outcome) : outcome;
+        },
+      });
+    } catch {}
+  }
+}
+
+const hostVersion = process.env.DSH_TEST_VERSION ?? "0.2.3-alpha.3";
 const sessionHeaderVersion = 4;
 
 test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动化 RPC`, async (t) => {
@@ -153,27 +182,7 @@ test(`${hostVersion} 真实 AgentLoop 执行自动化、保留权限日志并释
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(ToolRuntime);
-  if (typeof ctx.tools?.setExecutor === "function") {
-    try {
-      const toolsDir = dirname(requireResolver.resolve("@deepseek-ai/dsh-tools"));
-      const pipelineUrl = pathToFileURL(join(toolsDir, "pipeline.js")).href;
-      const indexUrl = pathToFileURL(join(toolsDir, "index.js")).href;
-      const { ToolExecutionPipeline, executeToolBatch } = await import(pipelineUrl);
-      const toolsMod = await import(indexUrl);
-      const pipeline = new ToolExecutionPipeline(ctx);
-      ctx.tools.setExecutor({
-        describe: (tools) => ({ schemas: tools.map((d) => toolsMod.projectToolSchema ? toolsMod.projectToolSchema(d, false) : []) }),
-        execute: async (input) => {
-          const isSingleCall = !input.calls && input.name;
-          const batchInput = isSingleCall
-            ? { ...input, calls: [{ id: input.callId, name: input.name, arguments: JSON.stringify(input.arguments ?? {}) }] }
-            : input;
-          const outcome = await executeToolBatch(batchInput, pipeline, () => 10);
-          return isSingleCall ? (outcome.results[0]?.result ?? outcome) : outcome;
-        },
-      });
-    } catch {}
-  }
+  await ensureToolRuntimeReady(ctx);
   await ctx.plugin(AgentRegistry);
   await ctx.plugin(ApprovalService);
   // 此夹具不执行 shell，只提供权限预设读取的宿主能力描述。
@@ -279,6 +288,7 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(ToolRuntime);
+  await ensureToolRuntimeReady(ctx);
   await ctx.plugin(AgentRegistry);
   await ctx.plugin(ApprovalService);
   ctx.provide("shell", { sandboxMode: "workspace-write" });
@@ -383,6 +393,15 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   assert.ok(ctx.tools.get("automation_create", liveRoot.agent) !== undefined);
   assert.equal(ctx.tools.get("automation_create", liveChild.agent), undefined);
   assert.equal(ctx.tools.get("automation_create", ownedAutomation.agent), undefined);
+  if (typeof ctx.tools?.setRoot === "function") {
+    const sideSession = await ctx.agents.create({
+      sessionId: "compat-apply-side",
+      meta: { cwd, origin: "side" },
+      agentOptions: { provider: "compat", model: "fixed" },
+      setup: async () => {},
+    });
+    assert.equal(ctx.tools.get("automation_create", sideSession.agent), undefined);
+  }
 });
 
 test(`${hostVersion} 真实 Connection 下 WebServer 路由放行已准入 peer 并对反射限制安全降级`, async (t) => {

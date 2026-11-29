@@ -186,10 +186,12 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   const live = new Map<string, any>()
   let createdRoot!: ReturnType<typeof makeFakeAgent>
   let createdSubOrigin!: ReturnType<typeof makeFakeAgent>
+  let createdSideOrigin!: ReturnType<typeof makeFakeAgent>
   let createdSubUnauthorized!: ReturnType<typeof makeFakeAgent>
   let rootAtStartup!: ReturnType<typeof makeFakeAgent>
   let forkedRootAtStartup!: ReturnType<typeof makeFakeAgent>
   let subOriginAtStartup!: ReturnType<typeof makeFakeAgent>
+  let sideOriginAtStartup!: ReturnType<typeof makeFakeAgent>
   let subDepthAtStartup!: ReturnType<typeof makeFakeAgent>
   let subOptDepthAtStartup!: ReturnType<typeof makeFakeAgent>
   let subResidentAtStartup!: ReturnType<typeof makeFakeAgent>
@@ -197,17 +199,19 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
 
   const { ctx, toolsByAgent } = await setupApplyHarness(t, {
     agentsService(rootCtx, toolsMap) {
-      rootAtStartup = makeFakeAgent(rootCtx, 'root-startup', toolsMap, { origin: 'web', delegationDepth: 0 })
-      forkedRootAtStartup = makeFakeAgent(rootCtx, 'fork-root', toolsMap, { origin: 'fork', delegationDepth: 0 })
+      rootAtStartup = makeFakeAgent(rootCtx, 'root-startup', toolsMap, { delegationDepth: 0 })
+      forkedRootAtStartup = makeFakeAgent(rootCtx, 'fork-root', toolsMap, { delegationDepth: 0 })
       subOriginAtStartup = makeFakeAgent(rootCtx, 'sub-origin', toolsMap, { origin: 'subagent', delegationDepth: 1 })
+      sideOriginAtStartup = makeFakeAgent(rootCtx, 'side-origin', toolsMap, { origin: 'side' })
       subDepthAtStartup = makeFakeAgent(rootCtx, 'sub-depth', toolsMap, { delegationDepth: 1 })
       subOptDepthAtStartup = makeFakeAgent(rootCtx, 'sub-opt-depth', toolsMap, { subagentDepth: 2 })
       subResidentAtStartup = makeFakeAgent(rootCtx, 'sub-resident', toolsMap)
-      ownedAutomationAtStartup = makeFakeAgent(rootCtx, 'dsh-automation-session-run-1', toolsMap, { origin: 'web' })
+      ownedAutomationAtStartup = makeFakeAgent(rootCtx, 'dsh-automation-session-run-1', toolsMap)
       for (const item of [
         rootAtStartup,
         forkedRootAtStartup,
         subOriginAtStartup,
+        sideOriginAtStartup,
         subDepthAtStartup,
         subOptDepthAtStartup,
         subResidentAtStartup,
@@ -238,21 +242,24 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   assert.equal(rootAtStartup.registered.length, 6)
   assert.equal(forkedRootAtStartup.registered.length, 6)
   assert.equal(subOriginAtStartup.registered.length, 0)
+  assert.equal(sideOriginAtStartup.registered.length, 0)
   assert.equal(subDepthAtStartup.registered.length, 0)
   assert.equal(subOptDepthAtStartup.registered.length, 0)
   assert.equal(subResidentAtStartup.registered.length, 0)
   assert.equal(ownedAutomationAtStartup.registered.length, 0)
 
-  createdRoot = makeFakeAgent(ctx, 'root-created', toolsByAgent, { origin: 'web' })
+  createdRoot = makeFakeAgent(ctx, 'root-created', toolsByAgent)
   createdSubOrigin = makeFakeAgent(ctx, 'sub-created', toolsByAgent, { origin: 'subagent', delegationDepth: 1 })
+  createdSideOrigin = makeFakeAgent(ctx, 'side-created', toolsByAgent, { origin: 'side' })
   createdSubUnauthorized = makeFakeAgent(ctx, 'sub-unauthorized', toolsByAgent)
-  for (const item of [createdRoot, createdSubOrigin, createdSubUnauthorized]) {
+  for (const item of [createdRoot, createdSubOrigin, createdSideOrigin, createdSubUnauthorized]) {
     live.set(item.agent.id, item.agent)
     ctx.emit('agent/created', { agent: item.agent })
   }
 
   assert.equal(createdRoot.registered.length, 6)
   assert.equal(createdSubOrigin.registered.length, 0)
+  assert.equal(createdSideOrigin.registered.length, 0)
   assert.equal(createdSubUnauthorized.registered.length, 0)
 })
 
@@ -262,7 +269,7 @@ test('0.2.2-rc.2 无 subagents 服务时仍可启动并按会话字段区分根�
   let subAtStartup!: ReturnType<typeof makeFakeAgent>
   const { ctx, toolsByAgent } = await setupApplyHarness(t, {
     agentsService(rootCtx, toolsMap) {
-      rootAtStartup = makeFakeAgent(rootCtx, 'root-no-subagents', toolsMap, { origin: 'web' })
+      rootAtStartup = makeFakeAgent(rootCtx, 'root-no-subagents', toolsMap)
       subAtStartup = makeFakeAgent(rootCtx, 'sub-no-subagents', toolsMap, { origin: 'subagent', delegationDepth: 1 })
       live.set(rootAtStartup.agent.id, rootAtStartup.agent)
       live.set(subAtStartup.agent.id, subAtStartup.agent)

@@ -853,6 +853,33 @@ test("有预设但无默认值时，省略预设给中文错误，显式预设�
   await service.dispose();
 });
 
+test("宿主 defaultId 为 undefined（0.2.3-alpha.3 未配置默认预设）时视作未设置默认预设", async () => {
+  const agentPresets = {
+    defaultId: undefined,
+    composedPreset: () => "",
+    async remoteExportList() {
+      return { presets: [{ id: "standard" }, { id: "ptc" }] };
+    },
+  };
+  const { service } = await makeService({}, {}, { agentPresets });
+  assert.equal(service.defaultAgentPreset(), "");
+  const scope = { sessionId: "session_1", creatorKind: "web" as const, hostWide: true };
+  const snapshot = await service.snapshot(scope);
+  assert.equal(snapshot.defaultAgentPreset, "");
+  const base = {
+    name: "无默认预设",
+    prompt: "检查状态",
+    schedule: { kind: "once" as const, at: "2099-01-01T10:00:00.000Z", timeZone: "UTC" },
+    workspaceId: "ws_1",
+    cwd: "D:\\work\\demo",
+    permissionPreset: "read-only",
+  };
+  await assert.rejects(() => service.create(scope, base), /请显式指定 agent_preset/);
+  const created = await service.create(scope, { ...base, agentPreset: "ptc" });
+  assert.equal(created.agentPreset, "ptc");
+  await service.dispose();
+});
+
 test("名册读取失败且默认值为空时，回退名册不产生空 id 选项", async () => {
   const agentPresets = {
     defaultId: "",

@@ -34,6 +34,7 @@ type FakeEl = {
   removeAttribute(name: string): void
   hasAttribute(name: string): boolean
   appendChild(child: FakeEl): void
+  closest?(selector: string): FakeEl | null
   querySelector(selector: string): FakeEl | null
   remove(): void
 }
@@ -79,7 +80,16 @@ function el(tagName: string, className = '', attributes: Record<string, string> 
     setAttribute(name, value) { attrs.set(name, String(value)) },
     removeAttribute(name) { attrs.delete(name) },
     hasAttribute(name) { return attrs.has(name) },
-    appendChild(child) { child.parent = node; node.children.push(child) },
+    appendChild(child) { child.parent = node; child.children && (child.parent = node); node.children.push(child) },
+    closest(selector) {
+      let cur: FakeEl | undefined = node
+      const tag = selector.trim().toLowerCase()
+      while (cur) {
+        if (cur.tagName.toLowerCase() === tag) return cur
+        cur = cur.parent
+      }
+      return null
+    },
     remove() {
       const siblings = node.parent?.children
       const index = siblings?.indexOf(node) ?? -1
@@ -235,6 +245,28 @@ test('恢复设置导航图标时移除标记与注入元素', () => {
     assert.equal(node.hasAttribute(SETTINGS_NAV_ICON_MARKER), false)
     assert.equal(node.children.length, 2)
     assert.equal(restoreSettingsNavIcon(node as unknown as HTMLButtonElement), false)
+  } finally {
+    restoreDocument()
+  }
+})
+
+
+test('窄屏侧栏抽屉角色为 dialog 时不给侧栏面板行写 marker，避免双时钟图标', () => {
+  const restoreDocument = installFakeDocument()
+  try {
+    const aside = el('aside', 'sidebarDrawer', { role: 'dialog' })
+    const nav = el('nav')
+    const btn = button('定时任务')
+    btn.className = 'hHd-Xa_panelRow'
+    btn.setAttribute('aria-label', '定时任务')
+    const glyph = el('span', 'hHd-Xa_panelGlyph', { 'aria-hidden': 'true' })
+    glyph.appendChild(el('svg'))
+    btn.appendChild(glyph)
+    nav.appendChild(btn)
+    aside.appendChild(nav)
+
+    assert.equal(applySettingsNavIcon(btn as unknown as HTMLButtonElement, labels), false)
+    assert.equal(btn.hasAttribute(SETTINGS_NAV_ICON_MARKER), false)
   } finally {
     restoreDocument()
   }
