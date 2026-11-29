@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.4] - 2026-11-29
+
+### Host Compatibility & UI Fixes
+
+- **DeepSeek Harness `0.2.3-alpha.3` host compatibility**: Full compatibility with the latest DSH `0.2.3-alpha.3` host environment, enabling scheduled task creation and management even when no default agent preset is configured, while maintaining support across `0.2.2-rc.1` through `0.2.3-alpha.3`.
+- **Non-primary session isolation**: Prevents automation management tools from being attached inside secondary or side conversations, keeping auxiliary chat workflows focused and uninterrupted.
+- **Narrow sidebar drawer icon fix**: Resolved an issue where opening the sidebar drawer on narrow viewports rendered a duplicate clock icon on the Scheduled Tasks entry; it now consistently displays a single icon across layouts.
+
 ## [1.1.3] - 2026-11-25
 
 ### Stability & Performance Improvements
