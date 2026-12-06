@@ -13,7 +13,6 @@ const requireResolver = createRequire(import.meta.url);
 import { load } from "js-yaml";
 import { applyEntryPatches } from "@deepseek-ai/cordis-plugin-include";
 import LlmRuntime, { LlmAdapter } from "@deepseek-ai/dsh-llm";
-import SessionStore from "@deepseek-ai/dsh-session";
 import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt";
 import ToolRuntime from "@deepseek-ai/dsh-tools";
@@ -27,6 +26,22 @@ import { registerAutomationRpc } from "../src/rpc.ts";
 import { registerSettingsApi, SettingsManager } from "../src/settings-manager.ts";
 import { createDefinition, createScheduledRun } from "../src/domain.ts";
 import { executeAutomationRun } from "../src/executor.ts";
+
+/**
+ * 兼容 0.2.2～0.2.3-alpha.3（dsh-session 默认导出 SessionStore）
+ * 与 0.2.3-alpha.4+（拆分 dsh-session-store 与 dsh-session-data-persisted）。
+ */
+async function installSessionHostPlugins(ctx) {
+  const sessionMod = await import("@deepseek-ai/dsh-session");
+  if (typeof sessionMod.default === "function") {
+    await ctx.plugin(sessionMod.default);
+    return;
+  }
+  const storeMod = await import("@deepseek-ai/dsh-session-store");
+  await ctx.plugin(storeMod.default);
+  const dataMod = await import("@deepseek-ai/dsh-session-data-persisted");
+  await ctx.plugin(dataMod.default);
+}
 
 class FixedAdapter extends LlmAdapter {
   requests = [];
@@ -76,7 +91,7 @@ async function ensureToolRuntimeReady(ctx) {
   }
 }
 
-const hostVersion = process.env.DSH_TEST_VERSION ?? "0.2.3-alpha.3";
+const hostVersion = process.env.DSH_TEST_VERSION ?? "0.2.3-alpha.4";
 const sessionHeaderVersion = 4;
 
 test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动化 RPC`, async (t) => {
@@ -178,7 +193,7 @@ test(`${hostVersion} 真实 AgentLoop 执行自动化、保留权限日志并释
   const ctx = new Context();
   t.after(() => ctx.fiber.dispose());
   await ctx.plugin(LlmRuntime);
-  await ctx.plugin(SessionStore);
+  await installSessionHostPlugins(ctx);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(ToolRuntime);
@@ -284,7 +299,7 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
     rmSync(stateDir, { recursive: true, force: true });
   });
   await ctx.plugin(LlmRuntime);
-  await ctx.plugin(SessionStore);
+  await installSessionHostPlugins(ctx);
   await ctx.plugin(SessionProjectionRegistry);
   await ctx.plugin(SystemPrompt);
   await ctx.plugin(ToolRuntime);

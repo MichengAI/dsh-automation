@@ -8,10 +8,65 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const versions = ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3']
+const versions = ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4']
 const versionsToRun = process.env.DSH_MATRIX_ONLY ? process.env.DSH_MATRIX_ONLY.split(',') : versions
 const legacyPreset = '@deepseek-ai/dsh-agent-presets'
 const presetRegistry = '@deepseek-ai/dsh-agent-preset-registry'
+const sessionSplitPackages = new Set([
+  '@deepseek-ai/dsh-session-store',
+  '@deepseek-ai/dsh-session-data',
+  '@deepseek-ai/dsh-session-data-persisted',
+])
+const TOOLCHAIN_022 = {
+  '@deepseek-ai/cordis': '4.1.0',
+  '@deepseek-ai/schemastery': '3.19.0',
+  '@deepseek-ai/cordis-plugin-loader': '1.1.0',
+  '@deepseek-ai/cordis-plugin-include': '1.1.0',
+  '@deepseek-ai/cordis-plugin-group': '1.1.0',
+  '@deepseek-ai/cordis-plugin-timer': '1.2.0',
+}
+const TOOLCHAIN_023_ALPHA1 = {
+  '@deepseek-ai/cordis': '4.2.0-alpha.1',
+  '@deepseek-ai/schemastery': '3.20.0-alpha.1',
+  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.1',
+  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.1',
+  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.1',
+  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.1',
+}
+const TOOLCHAIN_023_ALPHA3 = {
+  '@deepseek-ai/cordis': '4.2.0-alpha.2',
+  '@deepseek-ai/schemastery': '3.20.0-alpha.2',
+  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.2',
+  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.2',
+  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.2',
+  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.2',
+}
+const TOOLCHAIN_023_ALPHA4 = {
+  '@deepseek-ai/cordis': '4.2.0-alpha.3',
+  '@deepseek-ai/schemastery': '3.20.0-alpha.3',
+  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.3',
+  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.3',
+  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.3',
+  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.3',
+}
+const TOOLCHAIN_BY_VERSION = {
+  '0.2.2-rc.1': TOOLCHAIN_022,
+  '0.2.2-rc.2': TOOLCHAIN_022,
+  '0.2.2-rc.3': TOOLCHAIN_022,
+  '0.2.2-rc.4': TOOLCHAIN_022,
+  '0.2.2-rc.5': TOOLCHAIN_022,
+  '0.2.3-alpha.1': TOOLCHAIN_023_ALPHA1,
+  '0.2.3-alpha.2': TOOLCHAIN_023_ALPHA1,
+  '0.2.3-alpha.3': TOOLCHAIN_023_ALPHA3,
+  '0.2.3-alpha.4': TOOLCHAIN_023_ALPHA4,
+}
+function resolveToolchain(version) {
+  const toolchain = TOOLCHAIN_BY_VERSION[version]
+  if (toolchain === undefined) {
+    throw new Error(`未登记的 DSH 测试矩阵版本：${version}`)
+  }
+  return toolchain
+}
 const hostRange = '>=0.2.2-rc.1 <0.3.0-0'
 assert.equal(manifest.engines?.dsh, hostRange, 'engines.dsh 必须为 0.2.x 代际范围')
 assert.equal(manifest.peerDependencies[legacyPreset], undefined, '旧包名不能进 peer，安装门不看 optional')
@@ -73,30 +128,15 @@ for (const version of versionsToRun) {
   const cwd = join(directory, version)
   await mkdir(cwd)
   try {
-    const is023Early = version === '0.2.3-alpha.1' || version === '0.2.3-alpha.2'
-    const is023Latest = version.startsWith('0.2.3') && !is023Early
-    const toolchain = is023Latest ? {
-      '@deepseek-ai/cordis': '4.2.0-alpha.2',
-      '@deepseek-ai/schemastery': '3.20.0-alpha.2',
-      '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.2',
-      '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.2',
-      '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.2',
-      '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.2',
-    } : is023Early ? {
-      '@deepseek-ai/cordis': '4.2.0-alpha.1',
-      '@deepseek-ai/schemastery': '3.20.0-alpha.1',
-      '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.1',
-      '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.1',
-      '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.1',
-      '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.1',
-    } : {
-      '@deepseek-ai/cordis': '4.1.0',
-      '@deepseek-ai/schemastery': '3.19.0',
-      '@deepseek-ai/cordis-plugin-loader': '1.1.0',
-      '@deepseek-ai/cordis-plugin-include': '1.1.0',
-      '@deepseek-ai/cordis-plugin-group': '1.1.0',
-      '@deepseek-ai/cordis-plugin-timer': '1.2.0',
-    }
+    const toolchain = resolveToolchain(version)
+    const hasSessionSplit = version !== '0.2.2-rc.1'
+      && version !== '0.2.2-rc.2'
+      && version !== '0.2.2-rc.3'
+      && version !== '0.2.2-rc.4'
+      && version !== '0.2.2-rc.5'
+      && version !== '0.2.3-alpha.1'
+      && version !== '0.2.3-alpha.2'
+      && version !== '0.2.3-alpha.3'
     const dependencies = { [manifest.name]: `file:${join(directory, archive)}`, react: '18.3.1', 'react-dom': '18.3.1', tsx: '4.23.15', ...manifest.dependencies, ...toolchain }
     for (const name of ['js-yaml']) dependencies[name] = manifest.devDependencies[name]
     for (const name of Object.keys(manifest.devDependencies)) {
@@ -105,7 +145,11 @@ for (const version of versionsToRun) {
         if (name === presetRegistry) dependencies[presetRegistry] = version
         continue
       }
+      if (sessionSplitPackages.has(name) && !hasSessionSplit) continue
       dependencies[name] = version
+    }
+    if (hasSessionSplit) {
+      for (const name of sessionSplitPackages) dependencies[name] = version
     }
     await pinOfficialDependencies(dependencies, version)
     await writeFile(join(cwd, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies }, null, 2))
