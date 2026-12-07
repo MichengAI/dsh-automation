@@ -49,23 +49,23 @@ const TOOLCHAIN_023_ALPHA4 = {
   '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.3',
   '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.3',
 }
-const TOOLCHAIN_BY_VERSION = {
-  '0.2.2-rc.1': TOOLCHAIN_022,
-  '0.2.2-rc.2': TOOLCHAIN_022,
-  '0.2.2-rc.3': TOOLCHAIN_022,
-  '0.2.2-rc.4': TOOLCHAIN_022,
-  '0.2.2-rc.5': TOOLCHAIN_022,
-  '0.2.3-alpha.1': TOOLCHAIN_023_ALPHA1,
-  '0.2.3-alpha.2': TOOLCHAIN_023_ALPHA1,
-  '0.2.3-alpha.3': TOOLCHAIN_023_ALPHA3,
-  '0.2.3-alpha.4': TOOLCHAIN_023_ALPHA4,
+const HOST_SPEC_BY_VERSION = {
+  '0.2.2-rc.1': { toolchain: TOOLCHAIN_022, sessionSplit: false },
+  '0.2.2-rc.2': { toolchain: TOOLCHAIN_022, sessionSplit: false },
+  '0.2.2-rc.3': { toolchain: TOOLCHAIN_022, sessionSplit: false },
+  '0.2.2-rc.4': { toolchain: TOOLCHAIN_022, sessionSplit: false },
+  '0.2.2-rc.5': { toolchain: TOOLCHAIN_022, sessionSplit: false },
+  '0.2.3-alpha.1': { toolchain: TOOLCHAIN_023_ALPHA1, sessionSplit: false },
+  '0.2.3-alpha.2': { toolchain: TOOLCHAIN_023_ALPHA1, sessionSplit: false },
+  '0.2.3-alpha.3': { toolchain: TOOLCHAIN_023_ALPHA3, sessionSplit: false },
+  '0.2.3-alpha.4': { toolchain: TOOLCHAIN_023_ALPHA4, sessionSplit: true },
 }
-function resolveToolchain(version) {
-  const toolchain = TOOLCHAIN_BY_VERSION[version]
-  if (toolchain === undefined) {
+function resolveHostSpec(version) {
+  const spec = HOST_SPEC_BY_VERSION[version]
+  if (spec === undefined) {
     throw new Error(`未登记的 DSH 测试矩阵版本：${version}`)
   }
-  return toolchain
+  return spec
 }
 const hostRange = '>=0.2.2-rc.1 <0.3.0-0'
 assert.equal(manifest.engines?.dsh, hostRange, 'engines.dsh 必须为 0.2.x 代际范围')
@@ -128,15 +128,7 @@ for (const version of versionsToRun) {
   const cwd = join(directory, version)
   await mkdir(cwd)
   try {
-    const toolchain = resolveToolchain(version)
-    const hasSessionSplit = version !== '0.2.2-rc.1'
-      && version !== '0.2.2-rc.2'
-      && version !== '0.2.2-rc.3'
-      && version !== '0.2.2-rc.4'
-      && version !== '0.2.2-rc.5'
-      && version !== '0.2.3-alpha.1'
-      && version !== '0.2.3-alpha.2'
-      && version !== '0.2.3-alpha.3'
+    const { toolchain, sessionSplit: hasSessionSplit } = resolveHostSpec(version)
     const dependencies = { [manifest.name]: `file:${join(directory, archive)}`, react: '18.3.1', 'react-dom': '18.3.1', tsx: '4.23.15', ...manifest.dependencies, ...toolchain }
     for (const name of ['js-yaml']) dependencies[name] = manifest.devDependencies[name]
     for (const name of Object.keys(manifest.devDependencies)) {
@@ -148,6 +140,7 @@ for (const version of versionsToRun) {
       if (sessionSplitPackages.has(name) && !hasSessionSplit) continue
       dependencies[name] = version
     }
+    // 即使未来 devDependencies 移除拆分包声明，拆分宿主版本仍显式补齐这三个包。
     if (hasSessionSplit) {
       for (const name of sessionSplitPackages) dependencies[name] = version
     }

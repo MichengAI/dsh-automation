@@ -38,8 +38,13 @@ async function installSessionHostPlugins(ctx) {
     return;
   }
   const storeMod = await import("@deepseek-ai/dsh-session-store");
-  await ctx.plugin(storeMod.default);
   const dataMod = await import("@deepseek-ai/dsh-session-data-persisted");
+  if (typeof storeMod.default !== "function" || typeof dataMod.default !== "function") {
+    throw new Error(
+      `未知的 @deepseek-ai/dsh-session 宿主形状（${hostVersion}）：未找到 SessionStore 或 PersistedSessionDataService 默认导出`,
+    );
+  }
+  await ctx.plugin(storeMod.default);
   await ctx.plugin(dataMod.default);
 }
 
