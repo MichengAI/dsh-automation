@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.5] - 2026-12-07
+
+### Host Compatibility
+
+- **DeepSeek Harness `0.2.3-alpha.4` host compatibility**: Verified full compatibility with DSH `0.2.3-alpha.4`, maintaining support across `0.2.2-rc.1` through `0.2.3-alpha.4` and subsequent `0.2.x` releases so scheduled tasks, sidebar views, settings integration, and automation sessions continue operating smoothly after host upgrades.
+
 ## [1.1.4] - 2026-11-29
 
 ### Host Compatibility & UI Fixes
