@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.6] - 2026-12-12
+
+### Host Compatibility
+
+- **DeepSeek Harness `0.3.0-alpha.1` host support**: Automations now install and run on DSH `0.3.0-alpha.1` and later `0.3.x` hosts, while hosts on `0.2.2-rc.1` through `0.2.3-alpha.4` keep working unchanged.
+- **Scheduled-task tools in reopened conversations**: A conversation that replaces one you retracted a message from now offers the same scheduled-task tools as any ordinary conversation, so automations can be created and managed there as well.
+- **"Chat mode" preset copy**: When the host offers its built-in Chat mode preset, the scheduled-task form shows a localized name and description for it instead of the raw preset id, in all 8 bundled languages.
+
 ## [1.1.5] - 2026-12-07
 
 ### Host Compatibility
