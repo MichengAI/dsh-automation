@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const versions = ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-alpha.4']
+const versions = ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1']
 const versionsToRun = process.env.DSH_MATRIX_ONLY ? process.env.DSH_MATRIX_ONLY.split(',') : versions
 const legacyPreset = '@deepseek-ai/dsh-agent-presets'
 const presetRegistry = '@deepseek-ai/dsh-agent-preset-registry'
@@ -25,22 +25,6 @@ const TOOLCHAIN_022 = {
   '@deepseek-ai/cordis-plugin-group': '1.1.0',
   '@deepseek-ai/cordis-plugin-timer': '1.2.0',
 }
-const TOOLCHAIN_023_ALPHA1 = {
-  '@deepseek-ai/cordis': '4.2.0-alpha.1',
-  '@deepseek-ai/schemastery': '3.20.0-alpha.1',
-  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.1',
-  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.1',
-  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.1',
-  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.1',
-}
-const TOOLCHAIN_023_ALPHA3 = {
-  '@deepseek-ai/cordis': '4.2.0-alpha.2',
-  '@deepseek-ai/schemastery': '3.20.0-alpha.2',
-  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.2',
-  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.2',
-  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.2',
-  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.2',
-}
 const TOOLCHAIN_023_ALPHA4 = {
   '@deepseek-ai/cordis': '4.2.0-alpha.3',
   '@deepseek-ai/schemastery': '3.20.0-alpha.3',
@@ -49,16 +33,19 @@ const TOOLCHAIN_023_ALPHA4 = {
   '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.3',
   '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.3',
 }
+const TOOLCHAIN_030_ALPHA1 = {
+  '@deepseek-ai/cordis': '4.2.0-alpha.4',
+  '@deepseek-ai/schemastery': '3.20.0-alpha.4',
+  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.4',
+  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.4',
+  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.4',
+  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.4',
+}
 const HOST_SPEC_BY_VERSION = {
   '0.2.2-rc.1': { toolchain: TOOLCHAIN_022, sessionSplit: false },
-  '0.2.2-rc.2': { toolchain: TOOLCHAIN_022, sessionSplit: false },
-  '0.2.2-rc.3': { toolchain: TOOLCHAIN_022, sessionSplit: false },
-  '0.2.2-rc.4': { toolchain: TOOLCHAIN_022, sessionSplit: false },
   '0.2.2-rc.5': { toolchain: TOOLCHAIN_022, sessionSplit: false },
-  '0.2.3-alpha.1': { toolchain: TOOLCHAIN_023_ALPHA1, sessionSplit: false },
-  '0.2.3-alpha.2': { toolchain: TOOLCHAIN_023_ALPHA1, sessionSplit: false },
-  '0.2.3-alpha.3': { toolchain: TOOLCHAIN_023_ALPHA3, sessionSplit: false },
   '0.2.3-alpha.4': { toolchain: TOOLCHAIN_023_ALPHA4, sessionSplit: true },
+  '0.3.0-alpha.1': { toolchain: TOOLCHAIN_030_ALPHA1, sessionSplit: true },
 }
 function resolveHostSpec(version) {
   const spec = HOST_SPEC_BY_VERSION[version]
@@ -67,8 +54,8 @@ function resolveHostSpec(version) {
   }
   return spec
 }
-const hostRange = '>=0.2.2-rc.1 <0.3.0-0'
-assert.equal(manifest.engines?.dsh, hostRange, 'engines.dsh 必须为 0.2.x 代际范围')
+const hostRange = '>=0.2.2-rc.1 <0.4.0-0'
+assert.equal(manifest.engines?.dsh, hostRange, 'engines.dsh 必须覆盖 0.2.2-rc.1 至 0.3.x 代际范围')
 assert.equal(manifest.peerDependencies[legacyPreset], undefined, '旧包名不能进 peer，安装门不看 optional')
 assert.equal(manifest.peerDependencies[presetRegistry], undefined, '插件走宿主 agentPresets 服务，不把改名后的包写进 peer')
 for (const [name, value] of Object.entries(manifest.peerDependencies)) {

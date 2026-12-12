@@ -96,7 +96,7 @@ async function ensureToolRuntimeReady(ctx) {
   }
 }
 
-const hostVersion = process.env.DSH_TEST_VERSION ?? "0.2.3-alpha.4";
+const hostVersion = process.env.DSH_TEST_VERSION ?? "0.3.0-alpha.1";
 const sessionHeaderVersion = 4;
 
 test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动化 RPC`, async (t) => {
@@ -208,7 +208,7 @@ test(`${hostVersion} 真实 AgentLoop 执行自动化、保留权限日志并释
   // 此夹具不执行 shell，只提供权限预设读取的宿主能力描述。
   ctx.provide("shell", { sandboxMode: "workspace-write" });
   await ctx.plugin(PermissionPresets, { defaultPreset: "workspace-write" });
-  await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(AgentLoop);
   const adapter = new FixedAdapter();
   ctx.llm.registerAdapter(["compat"], adapter);
   const cwd = process.cwd();
@@ -313,7 +313,7 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   await ctx.plugin(ApprovalService);
   ctx.provide("shell", { sandboxMode: "workspace-write" });
   await ctx.plugin(PermissionPresets, { defaultPreset: "workspace-write" });
-  await ctx.plugin(AgentLoop, { agents: [] });
+  await ctx.plugin(AgentLoop);
   ctx.llm.registerAdapter(["compat"], new FixedAdapter());
   const cwd = process.cwd();
   const memTable = () => {
@@ -421,6 +421,29 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
       setup: async () => {},
     });
     assert.equal(ctx.tools.get("automation_create", sideSession.agent), undefined);
+  }
+  const sessionPkg = await import("@deepseek-ai/dsh-session");
+  let supportsRewindOrigin = false;
+  if (typeof sessionPkg.checkSessionLog === "function" && typeof sessionPkg.buildSessionHeader === "function") {
+    try {
+      sessionPkg.checkSessionLog(
+        "probe-rewind",
+        sessionPkg.buildSessionHeader("probe-rewind", { origin: "rewind" }),
+        undefined,
+        undefined,
+        "create",
+      );
+      supportsRewindOrigin = true;
+    } catch {}
+  }
+  if (supportsRewindOrigin) {
+    const rewindSession = await ctx.agents.create({
+      sessionId: "compat-apply-rewind",
+      meta: { cwd, origin: "rewind" },
+      agentOptions: { provider: "compat", model: "fixed" },
+      setup: async () => {},
+    });
+    assert.ok(ctx.tools.get("automation_create", rewindSession.agent) !== undefined);
   }
 });
 

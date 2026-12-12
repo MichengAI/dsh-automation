@@ -17,6 +17,7 @@ test('Agent 预设名册校验只接受当前已知 id', () => {
 test('内置预设走官方词条，自建预设保留自报名称', () => {
   const translate = ((key: string) => `t:${key}`) as never
   assert.equal(agentPresetLabel({ id: 'standard' }, translate), 't:presetStandardName')
+  assert.equal(agentPresetLabel({ id: 'chat' }, translate), 't:presetChatName')
   assert.equal(agentPresetLabel({ id: 'minimal', name: 'minimal' }, translate), 't:presetMinimalName')
   assert.equal(agentPresetLabel({ id: 'custom', name: '我的预设' }, translate), '我的预设')
   assert.equal(agentPresetLabel({ id: 'custom' }, translate), 'custom')

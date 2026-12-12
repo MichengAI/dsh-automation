@@ -185,13 +185,17 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   assert.equal(inject.includes('subagents'), false, 'subagents 不得写入必需 inject')
   const live = new Map<string, any>()
   let createdRoot!: ReturnType<typeof makeFakeAgent>
+  let createdRewindRoot!: ReturnType<typeof makeFakeAgent>
   let createdSubOrigin!: ReturnType<typeof makeFakeAgent>
   let createdSideOrigin!: ReturnType<typeof makeFakeAgent>
+  let createdUnknownOrigin!: ReturnType<typeof makeFakeAgent>
   let createdSubUnauthorized!: ReturnType<typeof makeFakeAgent>
   let rootAtStartup!: ReturnType<typeof makeFakeAgent>
+  let rewindRootAtStartup!: ReturnType<typeof makeFakeAgent>
   let forkedRootAtStartup!: ReturnType<typeof makeFakeAgent>
   let subOriginAtStartup!: ReturnType<typeof makeFakeAgent>
   let sideOriginAtStartup!: ReturnType<typeof makeFakeAgent>
+  let unknownOriginAtStartup!: ReturnType<typeof makeFakeAgent>
   let subDepthAtStartup!: ReturnType<typeof makeFakeAgent>
   let subOptDepthAtStartup!: ReturnType<typeof makeFakeAgent>
   let subResidentAtStartup!: ReturnType<typeof makeFakeAgent>
@@ -200,18 +204,22 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   const { ctx, toolsByAgent } = await setupApplyHarness(t, {
     agentsService(rootCtx, toolsMap) {
       rootAtStartup = makeFakeAgent(rootCtx, 'root-startup', toolsMap, { delegationDepth: 0 })
+      rewindRootAtStartup = makeFakeAgent(rootCtx, 'rewind-startup', toolsMap, { origin: 'rewind', delegationDepth: 0 })
       forkedRootAtStartup = makeFakeAgent(rootCtx, 'fork-root', toolsMap, { delegationDepth: 0 })
       subOriginAtStartup = makeFakeAgent(rootCtx, 'sub-origin', toolsMap, { origin: 'subagent', delegationDepth: 1 })
       sideOriginAtStartup = makeFakeAgent(rootCtx, 'side-origin', toolsMap, { origin: 'side' })
+      unknownOriginAtStartup = makeFakeAgent(rootCtx, 'unknown-origin', toolsMap, { origin: 'background' })
       subDepthAtStartup = makeFakeAgent(rootCtx, 'sub-depth', toolsMap, { delegationDepth: 1 })
       subOptDepthAtStartup = makeFakeAgent(rootCtx, 'sub-opt-depth', toolsMap, { subagentDepth: 2 })
       subResidentAtStartup = makeFakeAgent(rootCtx, 'sub-resident', toolsMap)
       ownedAutomationAtStartup = makeFakeAgent(rootCtx, 'dsh-automation-session-run-1', toolsMap)
       for (const item of [
         rootAtStartup,
+        rewindRootAtStartup,
         forkedRootAtStartup,
         subOriginAtStartup,
         sideOriginAtStartup,
+        unknownOriginAtStartup,
         subDepthAtStartup,
         subOptDepthAtStartup,
         subResidentAtStartup,
@@ -240,26 +248,32 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   })
 
   assert.equal(rootAtStartup.registered.length, 6)
+  assert.equal(rewindRootAtStartup.registered.length, 6)
   assert.equal(forkedRootAtStartup.registered.length, 6)
   assert.equal(subOriginAtStartup.registered.length, 0)
   assert.equal(sideOriginAtStartup.registered.length, 0)
+  assert.equal(unknownOriginAtStartup.registered.length, 0)
   assert.equal(subDepthAtStartup.registered.length, 0)
   assert.equal(subOptDepthAtStartup.registered.length, 0)
   assert.equal(subResidentAtStartup.registered.length, 0)
   assert.equal(ownedAutomationAtStartup.registered.length, 0)
 
   createdRoot = makeFakeAgent(ctx, 'root-created', toolsByAgent)
+  createdRewindRoot = makeFakeAgent(ctx, 'rewind-created', toolsByAgent, { origin: 'rewind' })
   createdSubOrigin = makeFakeAgent(ctx, 'sub-created', toolsByAgent, { origin: 'subagent', delegationDepth: 1 })
   createdSideOrigin = makeFakeAgent(ctx, 'side-created', toolsByAgent, { origin: 'side' })
+  createdUnknownOrigin = makeFakeAgent(ctx, 'unknown-created', toolsByAgent, { origin: 'background' })
   createdSubUnauthorized = makeFakeAgent(ctx, 'sub-unauthorized', toolsByAgent)
-  for (const item of [createdRoot, createdSubOrigin, createdSideOrigin, createdSubUnauthorized]) {
+  for (const item of [createdRoot, createdRewindRoot, createdSubOrigin, createdSideOrigin, createdUnknownOrigin, createdSubUnauthorized]) {
     live.set(item.agent.id, item.agent)
     ctx.emit('agent/created', { agent: item.agent })
   }
 
   assert.equal(createdRoot.registered.length, 6)
+  assert.equal(createdRewindRoot.registered.length, 6)
   assert.equal(createdSubOrigin.registered.length, 0)
   assert.equal(createdSideOrigin.registered.length, 0)
+  assert.equal(createdUnknownOrigin.registered.length, 0)
   assert.equal(createdSubUnauthorized.registered.length, 0)
 })
 

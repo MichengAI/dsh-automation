@@ -144,6 +144,8 @@ export const en: Record<AutomationLocaleKey, string> = {
   "card.sessionModeReuse": "Reuse session",
   "presetStandardName": "Standard mode",
   "presetStandardDescription": "Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.",
+  "presetChatName": "Chat mode",
+  "presetChatDescription": "A conversation close to DeepSeek Chat on the web. It searches the web and reads links as needed, and does not read or change files or run commands.",
   "presetPtcName": "PTC mode",
   "presetPtcDescription": "Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results.",
   "presetMinimalName": "Minimal mode",

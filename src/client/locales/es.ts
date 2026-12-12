@@ -144,6 +144,8 @@ export const es: Record<AutomationLocaleKey, string> = {
   "card.sessionModeReuse": "Reutilizar sesión",
   "presetStandardName": "Modo estándar",
   "presetStandardDescription": "Trabaja con código, archivos y documentos; ideal para la mayoría de tareas. El agente usará búsqueda, edición y terminal según sea necesario.",
+  "presetChatName": "Modo chat",
+  "presetChatDescription": "Una conversación parecida a la de DeepSeek en la web. El agente busca en la web y lee enlaces cuando hace falta; no lee ni modifica archivos ni ejecuta comandos.",
   "presetPtcName": "Modo PTC",
   "presetPtcDescription": "Incluye todas las capacidades del modo estándar; ideal para llamar herramientas por lotes y filtrar, organizar, deduplicar o resumir resultados.",
   "presetMinimalName": "Modo mínimo",

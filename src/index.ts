@@ -93,8 +93,9 @@ function listLiveAgents(ctx: Context): readonly any[] {
 
 /**
  * 判断 Agent 是否为应挂载管理工具的顶层根会话。
- * 旧宿主沿用 ctx.agents.roots()；新宿主按会话 origin（拦截 subagent/side 等非空来源）、
- * delegationDepth、运行选项 subagentDepth 以及可选 subagents.rootOf() 共同拦截非根会话。
+ * 旧宿主沿用 ctx.agents.roots()；新宿主按会话 origin（放行普通会话及撤回重开 rewind 会话，
+ * 拦截 subagent/side 等非根来源）、delegationDepth、运行选项 subagentDepth
+ * 以及可选 subagents.rootOf() 共同拦截非根会话。
  */
 export function isRootAgent(ctx: Context, agent: any): boolean {
   const agents = ctx.agents as { roots?(): readonly any[] } | undefined
@@ -105,8 +106,9 @@ export function isRootAgent(ctx: Context, agent: any): boolean {
     readonly origin?: unknown
     readonly delegationDepth?: unknown
   } | undefined
-  // 真实宿主仅对子代理/旁路会话等非根会话写入 origin；判空可同时拦截后续扩展的后台来源枚举。
-  if (header?.origin !== undefined) return false
+  // 真实宿主对撤回重开子会话写入 origin: 'rewind'，语义上仍属普通主会话；
+  // 其余非空来源（如 subagent、side 及未来后台枚举）一律按非根会话拦截。
+  if (header?.origin !== undefined && header.origin !== 'rewind') return false
   if (typeof header?.delegationDepth === 'number' && header.delegationDepth > 0) return false
   if (typeof agent?.options?.subagentDepth === 'number' && agent.options.subagentDepth > 0) return false
 

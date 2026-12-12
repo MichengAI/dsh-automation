@@ -165,6 +165,8 @@ export type AutomationLocaleKey =
   | 'card.sessionModeReuse'
   | 'presetStandardName'
   | 'presetStandardDescription'
+  | 'presetChatName'
+  | 'presetChatDescription'
   | 'presetPtcName'
   | 'presetPtcDescription'
   | 'presetMinimalName'

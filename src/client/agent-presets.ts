@@ -10,6 +10,7 @@ export type PresetTranslate = (key: string, params?: Record<string, unknown>) =>
 
 type BuiltInPresetKey =
   | 'presetStandardName' | 'presetStandardDescription'
+  | 'presetChatName' | 'presetChatDescription'
   | 'presetPtcName' | 'presetPtcDescription'
   | 'presetMinimalName' | 'presetMinimalDescription'
   | 'presetCordisName' | 'presetCordisDescription'
@@ -17,6 +18,7 @@ type BuiltInPresetKey =
 /** 与宿主 @deepseek-ai/dsh-agent-preset-registry/display 保持一致的内置预设映射。 */
 const BUILT_IN_PRESET_KEYS: Record<string, { readonly name: BuiltInPresetKey; readonly description: BuiltInPresetKey }> = {
   standard: { name: 'presetStandardName', description: 'presetStandardDescription' },
+  chat: { name: 'presetChatName', description: 'presetChatDescription' },
   ptc: { name: 'presetPtcName', description: 'presetPtcDescription' },
   minimal: { name: 'presetMinimalName', description: 'presetMinimalDescription' },
   cordis: { name: 'presetCordisName', description: 'presetCordisDescription' },

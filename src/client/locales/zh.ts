@@ -144,6 +144,8 @@ export const zh: Record<AutomationLocaleKey, string> = {
   "card.sessionModeReuse": "复用会话",
   "presetStandardName": "标准模式",
   "presetStandardDescription": "处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。",
+  "presetChatName": "聊天模式",
+  "presetChatDescription": "接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。",
   "presetPtcName": "PTC 模式",
   "presetPtcDescription": "包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。",
   "presetMinimalName": "极简模式",

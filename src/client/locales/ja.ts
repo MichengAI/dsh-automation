@@ -144,6 +144,8 @@ export const ja: Record<AutomationLocaleKey, string> = {
   "card.sessionModeReuse": "セッション再利用",
   "presetStandardName": "標準モード",
   "presetStandardDescription": "コード、ファイル、資料の処理に適しており、ほとんどのタスクに対応します。必要に応じて検索、編集、ターミナル等のツールを使用します。",
+  "presetChatName": "チャットモード",
+  "presetChatDescription": "DeepSeek ウェブ版に近い会話体験です。必要に応じてウェブ検索やリンクの読み取りを行って回答します。ファイルの読み書きやコマンドの実行は行いません。",
   "presetPtcName": "PTC モード",
   "presetPtcDescription": "標準モードの全機能を含み、ツールのバッチ呼び出しや結果のフィルタリング、集計、重複排除、要約に適しています。",
   "presetMinimalName": "ミニマルモード",
