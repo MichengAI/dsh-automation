@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const versions = ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1']
+const versions = ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.1']
 const versionsToRun = process.env.DSH_MATRIX_ONLY ? process.env.DSH_MATRIX_ONLY.split(',') : versions
 const legacyPreset = '@deepseek-ai/dsh-agent-presets'
 const presetRegistry = '@deepseek-ai/dsh-agent-preset-registry'
@@ -33,19 +33,19 @@ const TOOLCHAIN_023_ALPHA4 = {
   '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.3',
   '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.3',
 }
-const TOOLCHAIN_030_ALPHA1 = {
-  '@deepseek-ai/cordis': '4.2.0-alpha.4',
-  '@deepseek-ai/schemastery': '3.20.0-alpha.4',
-  '@deepseek-ai/cordis-plugin-loader': '1.2.0-alpha.4',
-  '@deepseek-ai/cordis-plugin-include': '1.2.0-alpha.4',
-  '@deepseek-ai/cordis-plugin-group': '1.2.0-alpha.4',
-  '@deepseek-ai/cordis-plugin-timer': '1.3.0-alpha.4',
+const TOOLCHAIN_030_RC1 = {
+  '@deepseek-ai/cordis': '4.2.0',
+  '@deepseek-ai/schemastery': '3.20.0',
+  '@deepseek-ai/cordis-plugin-loader': '1.2.0',
+  '@deepseek-ai/cordis-plugin-include': '1.2.0',
+  '@deepseek-ai/cordis-plugin-group': '1.2.0',
+  '@deepseek-ai/cordis-plugin-timer': '1.3.0',
 }
 const HOST_SPEC_BY_VERSION = {
   '0.2.2-rc.1': { toolchain: TOOLCHAIN_022, sessionSplit: false },
   '0.2.2-rc.5': { toolchain: TOOLCHAIN_022, sessionSplit: false },
   '0.2.3-alpha.4': { toolchain: TOOLCHAIN_023_ALPHA4, sessionSplit: true },
-  '0.3.0-alpha.1': { toolchain: TOOLCHAIN_030_ALPHA1, sessionSplit: true },
+  '0.3.0-rc.1': { toolchain: TOOLCHAIN_030_RC1, sessionSplit: true },
 }
 function resolveHostSpec(version) {
   const spec = HOST_SPEC_BY_VERSION[version]
