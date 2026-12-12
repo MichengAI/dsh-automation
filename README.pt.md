@@ -76,8 +76,8 @@ Para um ambiente de desktop, baixe o [DSH Codex Desktop](https://github.com/Mich
 
 ## Pré-requisitos
 
-- Compatibilidade com o host: linha DeepSeek Harness `0.2.x` (`>=0.2.2-rc.1 <0.3.0-0`), validado em `0.2.2-rc.1`–`0.2.3-alpha.4`, com suporte garantido a versões RC/Alpha futuras. Hosts no `0.2.0`/`0.2.1` devem permanecer na versão `1.0.29` do plugin; hosts no `0.1.x` devem permanecer na versão `0.1.66` do plugin. Faça backup do armazenamento e das sessões antes de atualizar o host.
-- As dependências peerDependencies oficiais abrangem a faixa `>=0.2.2-rc.1 <0.3.0-0`. As dependências de desenvolvimento são fixadas em `0.2.3-alpha.4`. Versões legadas e alterações incompatíveis da linha `0.3.0` são barradas. `@deepseek-ai/dsh-agent-presets` e `@deepseek-ai/dsh-agent-preset-registry` não são peers, utilizando o serviço `agentPresets` do host.
+- Compatibilidade com o host: linha DeepSeek Harness `0.2.2-rc.1`–`0.3.x` (`>=0.2.2-rc.1 <0.4.0-0`). A matriz de versões verifica por amostragem os marcos `0.2.2-rc.1`, `0.2.2-rc.5`, `0.2.3-alpha.4` e `0.3.0-alpha.1`, de modo que o host é atualizado dentro de uma geração sem esperar outra publicação do plugin, e versões intermediárias fora da matriz não são mais reproduzidas uma a uma. Hosts no `0.2.0`/`0.2.1` devem permanecer na versão `1.0.29` do plugin; hosts no `0.1.x` devem permanecer na versão `0.1.66` do plugin. Faça backup do armazenamento e das sessões antes de atualizar o host.
+- As dependências peerDependencies oficiais abrangem a faixa `>=0.2.2-rc.1 <0.4.0-0`. As dependências de desenvolvimento são fixadas em `0.3.0-alpha.1`. Versões legadas e alterações incompatíveis a partir de `0.4.0` são barradas. `@deepseek-ai/dsh-agent-presets` e `@deepseek-ai/dsh-agent-preset-registry` não são peers, utilizando o serviço `agentPresets` do host.
 - Outras versões situam-se fora do escopo homologado.
 - O pacote não sobrescreve a entrada Connection oficial. Cada host mantém suas próprias dependências e opções; a automação registra seus endpoints RPC em escopo próprio.
 - Instalação operacional do DeepSeek Harness Web com comando `dsh` no PowerShell.
