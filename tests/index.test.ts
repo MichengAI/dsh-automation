@@ -185,17 +185,13 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   assert.equal(inject.includes('subagents'), false, 'subagents 不得写入必需 inject')
   const live = new Map<string, any>()
   let createdRoot!: ReturnType<typeof makeFakeAgent>
-  let createdRewindRoot!: ReturnType<typeof makeFakeAgent>
   let createdSubOrigin!: ReturnType<typeof makeFakeAgent>
   let createdSideOrigin!: ReturnType<typeof makeFakeAgent>
-  let createdUnknownOrigin!: ReturnType<typeof makeFakeAgent>
   let createdSubUnauthorized!: ReturnType<typeof makeFakeAgent>
   let rootAtStartup!: ReturnType<typeof makeFakeAgent>
-  let rewindRootAtStartup!: ReturnType<typeof makeFakeAgent>
   let forkedRootAtStartup!: ReturnType<typeof makeFakeAgent>
   let subOriginAtStartup!: ReturnType<typeof makeFakeAgent>
   let sideOriginAtStartup!: ReturnType<typeof makeFakeAgent>
-  let unknownOriginAtStartup!: ReturnType<typeof makeFakeAgent>
   let subDepthAtStartup!: ReturnType<typeof makeFakeAgent>
   let subOptDepthAtStartup!: ReturnType<typeof makeFakeAgent>
   let subResidentAtStartup!: ReturnType<typeof makeFakeAgent>
@@ -204,22 +200,18 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   const { ctx, toolsByAgent } = await setupApplyHarness(t, {
     agentsService(rootCtx, toolsMap) {
       rootAtStartup = makeFakeAgent(rootCtx, 'root-startup', toolsMap, { delegationDepth: 0 })
-      rewindRootAtStartup = makeFakeAgent(rootCtx, 'rewind-startup', toolsMap, { origin: 'rewind', delegationDepth: 0 })
       forkedRootAtStartup = makeFakeAgent(rootCtx, 'fork-root', toolsMap, { delegationDepth: 0 })
       subOriginAtStartup = makeFakeAgent(rootCtx, 'sub-origin', toolsMap, { origin: 'subagent', delegationDepth: 1 })
       sideOriginAtStartup = makeFakeAgent(rootCtx, 'side-origin', toolsMap, { origin: 'side' })
-      unknownOriginAtStartup = makeFakeAgent(rootCtx, 'unknown-origin', toolsMap, { origin: 'background' })
       subDepthAtStartup = makeFakeAgent(rootCtx, 'sub-depth', toolsMap, { delegationDepth: 1 })
       subOptDepthAtStartup = makeFakeAgent(rootCtx, 'sub-opt-depth', toolsMap, { subagentDepth: 2 })
       subResidentAtStartup = makeFakeAgent(rootCtx, 'sub-resident', toolsMap)
       ownedAutomationAtStartup = makeFakeAgent(rootCtx, 'dsh-automation-session-run-1', toolsMap)
       for (const item of [
         rootAtStartup,
-        rewindRootAtStartup,
         forkedRootAtStartup,
         subOriginAtStartup,
         sideOriginAtStartup,
-        unknownOriginAtStartup,
         subDepthAtStartup,
         subOptDepthAtStartup,
         subResidentAtStartup,
@@ -248,33 +240,68 @@ test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注�
   })
 
   assert.equal(rootAtStartup.registered.length, 6)
-  assert.equal(rewindRootAtStartup.registered.length, 6)
   assert.equal(forkedRootAtStartup.registered.length, 6)
   assert.equal(subOriginAtStartup.registered.length, 0)
   assert.equal(sideOriginAtStartup.registered.length, 0)
-  assert.equal(unknownOriginAtStartup.registered.length, 0)
   assert.equal(subDepthAtStartup.registered.length, 0)
   assert.equal(subOptDepthAtStartup.registered.length, 0)
   assert.equal(subResidentAtStartup.registered.length, 0)
   assert.equal(ownedAutomationAtStartup.registered.length, 0)
 
   createdRoot = makeFakeAgent(ctx, 'root-created', toolsByAgent)
-  createdRewindRoot = makeFakeAgent(ctx, 'rewind-created', toolsByAgent, { origin: 'rewind' })
   createdSubOrigin = makeFakeAgent(ctx, 'sub-created', toolsByAgent, { origin: 'subagent', delegationDepth: 1 })
   createdSideOrigin = makeFakeAgent(ctx, 'side-created', toolsByAgent, { origin: 'side' })
-  createdUnknownOrigin = makeFakeAgent(ctx, 'unknown-created', toolsByAgent, { origin: 'background' })
   createdSubUnauthorized = makeFakeAgent(ctx, 'sub-unauthorized', toolsByAgent)
-  for (const item of [createdRoot, createdRewindRoot, createdSubOrigin, createdSideOrigin, createdUnknownOrigin, createdSubUnauthorized]) {
+  for (const item of [createdRoot, createdSubOrigin, createdSideOrigin, createdSubUnauthorized]) {
     live.set(item.agent.id, item.agent)
     ctx.emit('agent/created', { agent: item.agent })
   }
 
   assert.equal(createdRoot.registered.length, 6)
-  assert.equal(createdRewindRoot.registered.length, 6)
   assert.equal(createdSubOrigin.registered.length, 0)
   assert.equal(createdSideOrigin.registered.length, 0)
-  assert.equal(createdUnknownOrigin.registered.length, 0)
   assert.equal(createdSubUnauthorized.registered.length, 0)
+})
+
+test('0.3.0-alpha.1 回溯重开会话（origin: rewind）按普通根会话挂载管理工具', async (t) => {
+  // `rewind` 是 DSH 0.3.0 才引入的 SessionOrigin 值：宿主在撤回消息后新建替代会话时写入，
+  // 语义上仍是普通主会话，必须与无来源的根会话一样拿到定时任务管理工具。
+  // 该枚举不在 0.2.x 校验器内，所以用假宿主夹具覆盖，避免把 0.3.0 语义挂到旧宿主用例名下。
+  const live = new Map<string, any>()
+  let rootPlain!: ReturnType<typeof makeFakeAgent>
+  let rootRewind!: ReturnType<typeof makeFakeAgent>
+  let childSubagent!: ReturnType<typeof makeFakeAgent>
+  let childSide!: ReturnType<typeof makeFakeAgent>
+  let childUnknownOrigin!: ReturnType<typeof makeFakeAgent>
+
+  const { ctx, toolsByAgent } = await setupApplyHarness(t, {
+    agentsService(rootCtx, toolsMap) {
+      rootPlain = makeFakeAgent(rootCtx, 'root-plain', toolsMap)
+      rootRewind = makeFakeAgent(rootCtx, 'root-rewind', toolsMap, { origin: 'rewind' })
+      childSubagent = makeFakeAgent(rootCtx, 'child-subagent', toolsMap, { origin: 'subagent', delegationDepth: 1 })
+      childSide = makeFakeAgent(rootCtx, 'child-side', toolsMap, { origin: 'side' })
+      childUnknownOrigin = makeFakeAgent(rootCtx, 'child-background', toolsMap, { origin: 'background' })
+      for (const item of [rootPlain, rootRewind, childSubagent, childSide, childUnknownOrigin]) {
+        live.set(item.agent.id, item.agent)
+      }
+      return {
+        get: (id: string) => live.get(id),
+        list: () => [...live.values()],
+      }
+    },
+  })
+
+  assert.equal(rootPlain.registered.length, 6)
+  assert.equal(rootRewind.registered.length, 6, '回溯重开会话必须与普通根会话一样挂载管理工具')
+  assert.equal(childSubagent.registered.length, 0)
+  assert.equal(childSide.registered.length, 0)
+  assert.equal(childUnknownOrigin.registered.length, 0, '未知来源不能被当成根会话放行')
+
+  // 运行中新建的回溯重开会话同样要挂上，不能只在启动枚举时生效。
+  const createdRewind = makeFakeAgent(ctx, 'created-rewind', toolsByAgent, { origin: 'rewind' })
+  live.set(createdRewind.agent.id, createdRewind.agent)
+  ctx.emit('agent/created', { agent: createdRewind.agent })
+  assert.equal(createdRewind.registered.length, 6)
 })
 
 test('0.2.2-rc.2 无 subagents 服务时仍可启动并按会话字段区分根会话与子代理', async (t) => {
