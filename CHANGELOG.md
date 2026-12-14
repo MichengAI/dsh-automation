@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.8] - 2026-12-15
+
+### Host Compatibility
+
+- **Verification baseline moved to DeepSeek Harness `0.3.0-rc.2`**: Automations are now developed and verified against the newest `0.3.0` release candidate. The supported host range (`0.2.2-rc.1` upward, ending just before `0.4.0`) and existing automation behavior remain unchanged.
+- **Support matrix streamlined**: compatibility is now verified on `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1`, and `0.3.0-rc.2`, dropping intermediate alpha releases, with multi-language README compatibility notes updated to match.
+
 ## [1.1.7] - 2026-12-13
 
 ### Host Compatibility
