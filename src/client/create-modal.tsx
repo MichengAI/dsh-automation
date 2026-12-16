@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { ModelTranslate, Translate } from './contracts.js'
-import type { AgentPresetOption, AutomationSessionMode, ModelCatalogFailure, ModelOption, PermissionOption } from './protocol.js'
+import type { ModelTranslate, ResolveText, Translate } from './contracts.js'
+import type { AgentPresetOption, AutomationSessionMode, LocalizedText, ModelCatalogFailure, ModelOption, PermissionOption } from './protocol.js'
 import { permissionLabel, type PermissionTranslate } from './permissions.js'
 import { buildAgentPresetOptions, type PresetTranslate } from './agent-presets.js'
 import {
@@ -36,13 +36,33 @@ function orderProviders(left: string, right: string): number {
   return leftRank - rightRank
 }
 
-function renderModelOptionLabel(item: ModelOption): React.ReactNode {
-  const isOfficialFlash = (item.provider === 'deepseek-account' || item.provider === 'deepseek-official') && item.model === 'deepseek-flash'
-  if (!isOfficialFlash) return item.label
+/** 按当前语言解析宿主模型 badge 文案，缺少宿主 resolveText 时按 locale 回退到 en。 */
+export function resolveBadgeText(
+  text: LocalizedText,
+  resolveText?: ResolveText,
+  locale?: string,
+): string {
+  if (typeof text === 'string') return text
+  if (resolveText !== undefined) return resolveText(text)
+  const rawLocale = locale
+    ?? (typeof document !== 'undefined' ? document.documentElement?.lang : undefined)
+    ?? (typeof navigator !== 'undefined' ? navigator.language : undefined)
+    ?? 'en'
+  const normalized = rawLocale.trim().toLowerCase()
+  const primary = normalized.split('-')[0] ?? 'en'
+  return text[normalized] ?? text[primary] ?? text.en ?? ''
+}
+
+/** 按宿主下发的 model.badge 动态渲染模型名称与标签，缺失或空文本时仅返回纯文本标签。 */
+export function renderModelOptionLabel(item: ModelOption, resolveText?: ResolveText): React.ReactNode {
+  const badge = item.badge
+  if (badge === undefined) return item.label
+  const badgeText = resolveBadgeText(badge.text, resolveText).trim()
+  if (badgeText === '') return item.label
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <span>{item.label}</span>
-      <Tag tone="info">1017</Tag>
+      <Tag tone={badge.tone}>{badgeText}</Tag>
     </span>
   )
 }
@@ -53,11 +73,12 @@ const HOURS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2,
 const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'))
 
 export function CreateModal({
-  t, permissionT, modelT, busy, workspaces, models, modelFailures, defaultModel, skills, permissions, defaultPermission, agentPresets, defaultAgentPreset, agentPresetsLoaded, presetT, draft, editing, onClose, onSubmit, onAddWorkspace,
+  t, permissionT, modelT, resolveText, busy, workspaces, models, modelFailures, defaultModel, skills, permissions, defaultPermission, agentPresets, defaultAgentPreset, agentPresetsLoaded, presetT, draft, editing, onClose, onSubmit, onAddWorkspace,
 }: {
   readonly t: Translate
   readonly permissionT: PermissionTranslate
   readonly modelT: ModelTranslate
+  readonly resolveText?: ResolveText | undefined
   readonly busy: boolean
   readonly workspaces: readonly { id: string; title: string; path: string }[]
   readonly models: readonly ModelOption[]
@@ -331,7 +352,7 @@ export function CreateModal({
                   const group = groups.get(item.provider) ?? { label: providerName, options: [] as MenuSelectOption[] }
                   group.options.push({
                     value: `${item.provider}::${item.model}`,
-                    label: renderModelOptionLabel(item),
+                    label: renderModelOptionLabel(item, resolveText),
                     text: item.label,
                   })
                   groups.set(item.provider, group)

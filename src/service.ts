@@ -60,12 +60,24 @@ export interface WorkspaceOption {
   readonly path: string;
 }
 
+export type ModelBadgeTone = "neutral" | "info" | "success" | "warning";
+
+export type LocalizedText =
+  | string
+  | { readonly en: string; readonly [locale: string]: string };
+
+export interface ModelBadge {
+  readonly text: LocalizedText;
+  readonly tone: ModelBadgeTone;
+}
+
 export interface ModelOption {
   readonly provider: string;
   readonly providerLabel: string;
   readonly model: string;
   readonly label: string;
   readonly description?: string;
+  readonly badge?: ModelBadge;
   readonly reasoning?: {
     readonly efforts: readonly {
       readonly id: string;
@@ -1746,6 +1758,47 @@ function readListedSessionId(item: unknown): string | undefined {
   return undefined;
 }
 
+/** 校验并分离宿主模型 badge（兼容字符串或 LocalizedText）；缺失或无效时安全忽略。 */
+function normalizeModelBadge(raw: unknown): ModelBadge | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return undefined;
+  }
+  const candidate = raw as { text?: unknown; tone?: unknown };
+  if (
+    candidate.tone !== "neutral" &&
+    candidate.tone !== "info" &&
+    candidate.tone !== "success" &&
+    candidate.tone !== "warning"
+  ) {
+    return undefined;
+  }
+  if (typeof candidate.text === "string") {
+    return candidate.text.trim() === ""
+      ? undefined
+      : { text: candidate.text, tone: candidate.tone };
+  }
+  if (
+    typeof candidate.text === "object" &&
+    candidate.text !== null &&
+    !Array.isArray(candidate.text)
+  ) {
+    const entries = Object.entries(candidate.text).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    );
+    if (entries.length === 0) return undefined;
+    const localized = Object.fromEntries(entries) as Record<string, string>;
+    const en = localized.en ?? entries[0]?.[1] ?? "";
+    if (Object.values(localized).every((value) => value.trim() === "")) {
+      return undefined;
+    }
+    return {
+      text: { ...localized, en },
+      tone: candidate.tone,
+    };
+  }
+  return undefined;
+}
+
 async function collectModelOptions(ctx: Context): Promise<{
   readonly models: ModelOption[];
   readonly failures: ModelCatalogFailure[];
@@ -1775,13 +1828,19 @@ async function collectModelOptions(ctx: Context): Promise<{
         listModels?: (
           provider: string,
         ) => Promise<
-          readonly { id?: string; name?: string; description?: string }[]
+          readonly {
+            id?: string;
+            name?: string;
+            description?: string;
+            badge?: unknown;
+          }[]
         >;
         resolveModelInfo?: (
           provider: string,
           model: string,
         ) => Promise<{
           description?: string;
+          badge?: unknown;
           reasoning?: {
             efforts: readonly {
               id: string;
@@ -1806,6 +1865,7 @@ async function collectModelOptions(ctx: Context): Promise<{
             id?: string;
             name?: string;
             description?: string;
+            badge?: unknown;
           }): Promise<ModelOption | null> => {
             const modelId = String(model.id ?? "");
             if (modelId === "") return null;
@@ -1813,6 +1873,7 @@ async function collectModelOptions(ctx: Context): Promise<{
               llm?.resolveModelInfo === undefined
                 ? undefined
                 : await llm.resolveModelInfo(provider, modelId);
+            const badge = normalizeModelBadge(resolved?.badge ?? model.badge);
             const reasoning =
               resolved?.reasoning === undefined
                 ? undefined
@@ -1851,6 +1912,7 @@ async function collectModelOptions(ctx: Context): Promise<{
                       resolved?.description ?? model.description,
                     ),
                   }),
+              ...(badge === undefined ? {} : { badge }),
               ...(reasoning === undefined ? {} : { reasoning }),
             };
           },

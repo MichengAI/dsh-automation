@@ -70,7 +70,7 @@ const EXAMPLES: readonly { readonly name: string; readonly scheduleKind: Schedul
   { name: '工作日早报', scheduleKind: 'weekly', time: '08:00', weekdays: [1, 2, 3, 4, 5] },
 ]
 
-export function AutomationView({ t, permissionT, modelT, runtime, closeSettings, addWorkspace, presetT }: AutomationViewProps): JSX.Element {
+export function AutomationView({ t, permissionT, modelT, resolveText, runtime, closeSettings, addWorkspace, presetT }: AutomationViewProps): JSX.Element {
   const state = useSyncExternalStore(runtime.source.subscribe, runtime.source.getSnapshot, runtime.source.getSnapshot)
   const [tab, setTab] = useState<Tab>('mine')
   const [query, setQuery] = useState('')
@@ -369,6 +369,7 @@ export function AutomationView({ t, permissionT, modelT, runtime, closeSettings,
           t={t}
           permissionT={permissionT}
           modelT={modelT}
+          {...(resolveText === undefined ? {} : { resolveText })}
           busy={busy}
           workspaces={workspaces}
           models={models}

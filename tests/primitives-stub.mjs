@@ -11,8 +11,19 @@ export const Modal = (props) => props.open ? createElement('div', { className: p
 export const SegmentedControl = (props) => createElement('div', props, props.children)
 export const SegmentedTabs = (props) => createElement('div', props, props.children)
 export const Input = (props) => createElement('input', props)
+export const Checkbox = (props) => createElement('input', {
+  type: 'checkbox',
+  checked: props.checked,
+  disabled: props.disabled,
+  onChange: (e) => props.onChange?.(e.target.checked),
+})
 export const Menu = (props) => createElement('div', props, props.children)
 export const Tooltip = (props) => createElement('div', props, props.children)
+export const RiskConfirmation = (props) => props.open ? createElement('div', props, props.children) : null
+export const Tag = (props) => createElement('span', {
+  'data-tone': props.tone ?? 'outline',
+  className: props.className,
+}, props.children)
 
 const dummyIcon = (props) => createElement('span', props)
 
@@ -43,8 +54,11 @@ export default new Proxy({
   SegmentedControl,
   SegmentedTabs,
   Input,
+  Checkbox,
   Menu,
   Tooltip,
+  RiskConfirmation,
+  Tag,
   IconEllipsisOutlineRegular,
   IconSearchOutlineRegular,
   IconProjectAddOutlineRegular,

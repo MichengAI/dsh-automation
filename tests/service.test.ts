@@ -2822,3 +2822,87 @@ test("sessionMode 为 reuse 且 maxConcurrentRuns 为 2 时，startQueuedRuns �
   await internals.startQueuedRuns();
   assert.equal(started.length, 1, "reuse 模式下 startQueuedRuns 必须只启动 1 个排队任务");
 });
+
+test("collectModelOptions 透传宿主模型的字符串与 LocalizedText badge，缺失或无效时忽略", async () => {
+  const { service } = await makeService({}, {}, {
+    llm: {
+      listProviders: () => [
+        { id: "deepseek-account", name: "DeepSeek Account" },
+        { id: "deepseek-official", name: "DeepSeek" },
+      ],
+      async listModels(provider: string) {
+        if (provider === "deepseek-account") {
+          return [
+            { id: "deepseek-flash", name: "DeepSeek-V4.1-Flash" },
+            {
+              id: "deepseek-v4-pro",
+              name: "DeepSeek-V4-Pro",
+              badge: { text: { en: "Pro", zh: "专业版" }, tone: "success" },
+            },
+            {
+              id: "deepseek-empty-badge",
+              name: "DeepSeek-Empty",
+              badge: { text: "   ", tone: "info" },
+            },
+          ];
+        }
+        return [
+          {
+            id: "deepseek-flash",
+            name: "DeepSeek-V4.1-Flash",
+            badge: { text: "1017", tone: "info" },
+          },
+          {
+            id: "deepseek-resolved",
+            name: "DeepSeek-Resolved",
+            badge: { text: "Old", tone: "neutral" },
+          },
+          {
+            id: "deepseek-bad-tone",
+            name: "DeepSeek-BadTone",
+            badge: { text: "Beta", tone: "invalid-tone" },
+          },
+        ];
+      },
+      async resolveModelInfo(_provider: string, model: string) {
+        if (model === "deepseek-resolved") {
+          return {
+            badge: { text: { en: "Updated", zh: "新版" }, tone: "warning" },
+          };
+        }
+        return {};
+      },
+    },
+  });
+
+  try {
+    const snap = await service.snapshot({
+      sessionId: "settings",
+      creatorKind: "web",
+      hostWide: true,
+    });
+    const byKey = new Map(snap.models.map((item) => [`${item.provider}::${item.model}`, item]));
+
+    // 老宿主或未下发 badge 时，deepseek-flash 不得自带或伪造 badge
+    assert.equal(byKey.get("deepseek-account::deepseek-flash")?.badge, undefined);
+    // 多语言对象 badge 应完整透传
+    assert.deepEqual(byKey.get("deepseek-account::deepseek-v4-pro")?.badge, {
+      text: { en: "Pro", zh: "专业版" },
+      tone: "success",
+    });
+    // 空文本与非法 tone 应安全忽略
+    assert.equal(byKey.get("deepseek-account::deepseek-empty-badge")?.badge, undefined);
+    assert.equal(byKey.get("deepseek-official::deepseek-bad-tone")?.badge, undefined);
+    // 字符串 badge 与 resolveModelInfo 覆盖优先
+    assert.deepEqual(byKey.get("deepseek-official::deepseek-flash")?.badge, {
+      text: "1017",
+      tone: "info",
+    });
+    assert.deepEqual(byKey.get("deepseek-official::deepseek-resolved")?.badge, {
+      text: { en: "Updated", zh: "新版" },
+      tone: "warning",
+    });
+  } finally {
+    await service.dispose();
+  }
+});

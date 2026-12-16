@@ -1,17 +1,20 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { AutomationLocaleKey } from './locales.js';
+import type { LocalizedText } from './protocol.js';
 import type { AutomationRuntime } from './runtime.js';
 import type { PermissionTranslate } from './permissions.js';
 import type { PresetTranslate } from './agent-presets.js';
 import type { SessionListState, WorkspaceListState } from './schedule-rail-model.js';
 export type Translate = (key: AutomationLocaleKey, params?: Record<string, unknown>) => string;
 export type ModelTranslate = (key: string, params?: Record<string, unknown>) => string;
+export type ResolveText = (text: LocalizedText) => string;
 export type SessionSelector = <Selected>(select: (state: SessionListState) => Selected, equals?: (left: Selected, right: Selected) => boolean) => Selected;
 export type WorkspaceSelector = <Selected>(select: (state: WorkspaceListState) => Selected, equals?: (left: Selected, right: Selected) => boolean) => Selected;
 export interface AutomationViewProps {
     readonly t: Translate;
     readonly permissionT: PermissionTranslate;
     readonly modelT: ModelTranslate;
+    readonly resolveText?: ResolveText | undefined;
     readonly presetT?: PresetTranslate | undefined;
     readonly runtime: AutomationRuntime;
     readonly closeSettings?: () => void;
@@ -68,6 +71,13 @@ export interface ClientContext {
             readonly pt?: Record<string, string>;
         }): () => void;
         bind(namespace: string): (key: string, params?: Record<string, unknown>) => string;
+        resolveText?(text: LocalizedText): string;
+        getLocale?(): {
+            readonly active: string;
+        };
+        getSnapshot?(): {
+            readonly active: string;
+        };
     };
     slots: {
         inject(name: string, register: () => void | (() => void)): void;

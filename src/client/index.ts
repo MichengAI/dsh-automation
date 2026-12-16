@@ -1,6 +1,7 @@
 import { createElement, useEffect, useMemo, useSyncExternalStore, type ComponentType } from 'react'
 import { AutomationView } from './AutomationView.js'
-import type { ClientContext, NativeSwitcherProps, SessionSelector, WorkspaceSelector } from './contracts.js'
+import type { ClientContext, NativeSwitcherProps, ResolveText, SessionSelector, WorkspaceSelector } from './contracts.js'
+import { resolveBadgeText } from './create-modal.js'
 import { LOCALE_DICTIONARIES, NS } from './locales.js'
 import {
   attachNativeTabRegistry,
@@ -59,6 +60,12 @@ export function apply(ctx: ClientContext): void {
   const permissionT = ctx.locale.bind('permission.access')
   const modelT = ctx.locale.bind('model')
   const presetT = ctx.locale.bind('settings.agentPreset')
+  // 优先使用宿主 ctx.locale.resolveText，老宿主缺失时按当前活动语言或浏览器语言回退到 en。
+  const resolveText: ResolveText = (text) => {
+    if (typeof ctx.locale.resolveText === 'function') return ctx.locale.resolveText(text)
+    const active = ctx.locale.getLocale?.()?.active ?? ctx.locale.getSnapshot?.()?.active
+    return resolveBadgeText(text, undefined, active)
+  }
   const runtime = createAutomationRuntime(ctx.connection.rpc)
   const addWorkspace = async (): Promise<string | undefined> => {
     const picked = await pickHostDirectory(ctx)
@@ -107,6 +114,7 @@ export function apply(ctx: ClientContext): void {
           t,
           permissionT,
           modelT,
+          resolveText,
           presetT,
           runtime,
           ...(props.close === undefined ? {} : { closeSettings: props.close }),
@@ -152,6 +160,7 @@ export function apply(ctx: ClientContext): void {
       t,
       permissionT: ownerProps.permissionT ?? permissionT,
       modelT: ownerProps.modelT ?? modelT,
+      resolveText,
       presetT,
       runtime,
       addWorkspace,

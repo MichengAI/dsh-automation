@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
+import { isValidElement, type ReactNode } from 'react'
+import type { LocalizedText } from '../src/client/protocol.ts'
+import { renderModelOptionLabel, resolveBadgeText } from '../src/client/create-modal.tsx'
 import {
   resolvePresetGuard,
   shouldConfirmFullAccess,
@@ -141,4 +144,117 @@ test('sessionMode 为 reuse 时并发数量输入框禁用并锁定为 1，并�
   assert.match(modal, /disabled=\{form\.sessionMode === 'reuse'\}/)
   assert.match(modal, /value=\{form\.sessionMode === 'reuse' \? '1' : form\.maxConcurrentRuns\}/)
   assert.match(modal, /form\.maxConcurrentRunsReuseHint/)
+})
+
+function findTagElements(node: ReactNode): Array<{ tone?: unknown; children?: ReactNode }> {
+  const found: Array<{ tone?: unknown; children?: ReactNode }> = []
+  const visit = (current: ReactNode): void => {
+    if (current === null || current === undefined || typeof current === 'boolean') return
+    if (Array.isArray(current)) {
+      current.forEach(visit)
+      return
+    }
+    if (!isValidElement(current)) return
+    const props = current.props as { tone?: unknown; children?: ReactNode }
+    if (typeof current.type === 'function' && 'tone' in props) {
+      found.push({ tone: props.tone, children: props.children })
+    }
+    visit(props.children)
+  }
+  visit(node)
+  return found
+}
+
+test('deepseek-flash 无 badge 时不渲染 1017，源码也不得写死 isOfficialFlash 或 1017', () => {
+  const modal = readFileSync(new URL('../src/client/create-modal.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(modal, /isOfficialFlash|1017/)
+
+  const accountFlash = renderModelOptionLabel({
+    provider: 'deepseek-account',
+    providerLabel: 'DeepSeek 账号',
+    model: 'deepseek-flash',
+    label: 'DeepSeek-V4.1-Flash',
+  })
+  assert.equal(accountFlash, 'DeepSeek-V4.1-Flash')
+
+  const officialFlash = renderModelOptionLabel({
+    provider: 'deepseek-official',
+    providerLabel: 'DeepSeek',
+    model: 'deepseek-flash',
+    label: 'DeepSeek-V4.1-Flash',
+  })
+  assert.equal(officialFlash, 'DeepSeek-V4.1-Flash')
+})
+
+test('renderModelOptionLabel 按字符串或 LocalizedText 动态渲染 badge 文本与 tone，空文本回退纯 label', () => {
+  const stringBadge = renderModelOptionLabel({
+    provider: 'deepseek-official',
+    providerLabel: 'DeepSeek',
+    model: 'deepseek-flash',
+    label: 'DeepSeek-V4.1-Flash',
+    badge: { text: '1017', tone: 'info' },
+  } as never)
+  const stringTags = findTagElements(stringBadge)
+  assert.equal(stringTags.length, 1)
+  assert.equal(stringTags[0]?.tone, 'info')
+  assert.equal(stringTags[0]?.children, '1017')
+
+  const localizedBadge = renderModelOptionLabel(
+    {
+      provider: 'deepseek-account',
+      providerLabel: 'DeepSeek 账号',
+      model: 'deepseek-v4-pro',
+      label: 'DeepSeek-V4-Pro',
+      badge: { text: { en: 'Fast', zh: '极速' }, tone: 'success' },
+    } as never,
+    (text: LocalizedText) => (typeof text === 'string' ? text : (text.zh ?? text.en)),
+  )
+  const localizedTags = findTagElements(localizedBadge)
+  assert.equal(localizedTags.length, 1)
+  assert.equal(localizedTags[0]?.tone, 'success')
+  assert.equal(localizedTags[0]?.children, '极速')
+
+  const warningFallbackEn = renderModelOptionLabel(
+    {
+      provider: 'openrouter',
+      providerLabel: 'OpenRouter',
+      model: 'custom-model',
+      label: 'Custom Model',
+      badge: { text: { en: 'Preview' }, tone: 'warning' },
+    } as never,
+    (text: LocalizedText) => (typeof text === 'string' ? text : (text.ja ?? text.en)),
+  )
+  const warningTags = findTagElements(warningFallbackEn)
+  assert.equal(warningTags.length, 1)
+  assert.equal(warningTags[0]?.tone, 'warning')
+  assert.equal(warningTags[0]?.children, 'Preview')
+
+  const emptyStringBadge = renderModelOptionLabel({
+    provider: 'deepseek-official',
+    providerLabel: 'DeepSeek',
+    model: 'deepseek-flash',
+    label: 'DeepSeek-V4.1-Flash',
+    badge: { text: '   ', tone: 'neutral' },
+  } as never)
+  assert.equal(emptyStringBadge, 'DeepSeek-V4.1-Flash')
+
+  const emptyResolvedBadge = renderModelOptionLabel(
+    {
+      provider: 'deepseek-official',
+      providerLabel: 'DeepSeek',
+      model: 'deepseek-flash',
+      label: 'DeepSeek-V4.1-Flash',
+      badge: { text: { en: 'Preview', zh: '' }, tone: 'neutral' },
+    } as never,
+    () => '',
+  )
+  assert.equal(emptyResolvedBadge, 'DeepSeek-V4.1-Flash')
+})
+
+test('resolveBadgeText 在缺少宿主 resolveText 时按语言标签与主语言回退到 en', () => {
+  const text = { en: 'Fast', zh: '极速', 'pt-br': 'Rápido' }
+  assert.equal(resolveBadgeText(text, undefined, 'zh-CN'), '极速')
+  assert.equal(resolveBadgeText(text, undefined, 'pt-BR'), 'Rápido')
+  assert.equal(resolveBadgeText(text, undefined, 'ja'), 'Fast')
+  assert.equal(resolveBadgeText('1017', undefined, 'zh-CN'), '1017')
 })

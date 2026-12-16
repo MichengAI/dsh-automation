@@ -53,12 +53,22 @@ export interface WorkspaceOption {
     readonly title: string;
     readonly path: string;
 }
+export type ModelBadgeTone = 'neutral' | 'info' | 'success' | 'warning';
+export type LocalizedText = string | {
+    readonly en: string;
+    readonly [locale: string]: string;
+};
+export interface ModelBadge {
+    readonly text: LocalizedText;
+    readonly tone: ModelBadgeTone;
+}
 export interface ModelOption {
     readonly provider: string;
     readonly providerLabel: string;
     readonly model: string;
     readonly label: string;
     readonly description?: string;
+    readonly badge?: ModelBadge;
     readonly reasoning?: {
         readonly efforts: readonly {
             readonly id: string;
