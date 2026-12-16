@@ -76,6 +76,91 @@ export function humanApprovalReason(toolName: string): string {
     : '此操作会创建或扩大无人值守的未来工作。请核对任务说明、计划、工作区和权限边界。'
 }
 
+const AUTOMATION_VISIBILITY_TOOL = 'automation_create'
+
+/** 提示词按轮组装时宿主传入的上下文子集，兼容 0.2.2 toolSet 与 0.3.0 toolStep。 */
+export interface PromptAssembleContext {
+  readonly scope?: unknown
+  readonly agent?: unknown
+  readonly toolSet?: unknown
+  readonly toolStep?: { readonly declarations?: readonly { readonly name?: unknown }[] }
+}
+
+interface ToolsLookupService {
+  get?(name: string, scope?: unknown, toolSet?: unknown): unknown
+  registered?(name: string, scope?: unknown): unknown
+}
+
+function isRegistryUnavailableError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const record = error as { readonly name?: unknown; readonly code?: unknown }
+  return record.name === 'ToolRegistryUnavailableError' || record.code === 'TOOL_REGISTRY_UNAVAILABLE'
+}
+
+// tools.registered 是 0.3.0 rc 系列唯一的 PTC 注册探测手段（宿主 TS 标记为 private，编译后在原型上可调用）；
+// 若未来宿主移除或改为真私有字段，故意 fail-closed 返回 false 避免误注自动化指令。
+function hasRegisteredAutomationTool(ctx: Context, tools: ToolsLookupService, scope: unknown): boolean {
+  if (typeof tools.registered !== 'function') return false
+  try {
+    return tools.registered(AUTOMATION_VISIBILITY_TOOL, scope) !== undefined
+  } catch (error: unknown) {
+    ctx.logger?.warn?.(`dsh-automation: failed to inspect registered tools for prompt visibility: ${String(error)}`)
+    return false
+  }
+}
+
+function readToolFromRuntime(tools: ToolsLookupService, name: string, scope: unknown, toolSet: unknown): unknown {
+  return toolSet !== undefined ? tools.get!(name, scope, toolSet) : tools.get!(name, scope)
+}
+
+/**
+ * 判断当前提示词组装上下文是否应显示自动化说明段落：
+ * - 受限预设（如 0.3.0-rc.3 chat preset）或未挂载会话不得暴露自动化指令；
+ * - PTC 模式（仅 `run_code` 出现在模型工具表）核对当前作用域是否已注册 `automation_create`；
+ * - 极简测试替身未提供 `toolStep.declarations` 与工具查询接口时保持可见。
+ */
+export function isAutomationPromptVisible(ctx: Context, assembleContext?: PromptAssembleContext): boolean {
+  const declarations = assembleContext?.toolStep?.declarations
+  if (Array.isArray(declarations)) {
+    if (declarations.some(item => item?.name === AUTOMATION_VISIBILITY_TOOL)) return true
+    if (!declarations.some(item => item?.name === 'run_code')) return false
+  }
+
+  let tools: ToolsLookupService | undefined
+  try {
+    tools = ctx.get('tools') as ToolsLookupService | undefined
+  } catch (error: unknown) {
+    ctx.logger?.warn?.(`dsh-automation: failed to read tools service for prompt visibility: ${String(error)}`)
+    return false
+  }
+
+  const scope = assembleContext?.scope ?? assembleContext?.agent
+  const hasGet = typeof tools?.get === 'function'
+  const hasRegistered = typeof tools?.registered === 'function'
+
+  if (!hasGet) {
+    if (hasRegistered) return hasRegisteredAutomationTool(ctx, tools!, scope)
+    return !Array.isArray(declarations)
+  }
+
+  try {
+    const toolSet = assembleContext?.toolSet
+    if (readToolFromRuntime(tools!, AUTOMATION_VISIBILITY_TOOL, scope, toolSet) !== undefined) {
+      return true
+    }
+    if (readToolFromRuntime(tools!, 'run_code', scope, toolSet) !== undefined) {
+      return hasRegisteredAutomationTool(ctx, tools!, scope)
+    }
+    return false
+  } catch (error: unknown) {
+    if (isRegistryUnavailableError(error)) {
+      return hasRegisteredAutomationTool(ctx, tools!, scope)
+    }
+    ctx.logger?.warn?.(`dsh-automation: failed to query tools.get for prompt visibility: ${String(error)}`)
+    return false
+  }
+}
+
 /**
  * 枚举当前存活的候选 Agent。
  * DSH 0.2.2-rc.1 提供 ctx.agents.roots()；0.2.2-rc.2 起宿主移除 roots()，
@@ -193,12 +278,14 @@ export async function apply(ctx: Context, rawConfig: Config): Promise<void> {
         if (id === '') return
         void service.forgetSession(id)
       })
-      const systemPrompt = ctx.get('systemPrompt') as { section?(input: { name: string; order: number; text: string }): () => void } | undefined
+      const systemPrompt = ctx.get('systemPrompt') as {
+        section?(input: { name: string; order: number; text: string | ((context: PromptAssembleContext) => string) }): () => void
+      } | undefined
       if (typeof systemPrompt?.section === 'function') {
         stopPrompt = systemPrompt.section({
           name: AUTOMATION_PROMPT_NAME,
           order: AUTOMATION_PROMPT_ORDER,
-          text: AUTOMATION_PROMPT_TEXT,
+          text: assembleContext => (isAutomationPromptVisible(ctx, assembleContext) ? AUTOMATION_PROMPT_TEXT : ''),
         })
       }
       stopApproval = ctx.on('tools/pre-execute', async (exec: any, next: () => Promise<any>) => {

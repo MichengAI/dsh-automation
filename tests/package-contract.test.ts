@@ -83,11 +83,11 @@ test("包保持可安装的 DSH bundle 与 Web client 契约", async () => {
   );
   assert.equal(
     manifest.devDependencies?.["@deepseek-ai/dsh-agent"],
-    "0.3.0-rc.2",
+    "0.3.0-rc.3",
   );
   assert.equal(
     manifest.devDependencies?.["@deepseek-ai/dsh-client-ui-primitives"],
-    "0.3.0-rc.2",
+    "0.3.0-rc.3",
   );
   const hostRange = ">=0.2.2-rc.1 <0.4.0-0";
   assert.equal(manifest.peerDependencies?.["@deepseek-ai/dsh-agent-presets"], undefined);
@@ -103,7 +103,39 @@ test("包保持可安装的 DSH bundle 与 Web client 契约", async () => {
     manifest.devDependencies ?? {},
   )) {
     if (name.startsWith("@deepseek-ai/dsh-"))
-      assert.equal(version, "0.3.0-rc.2", name);
+      assert.equal(version, "0.3.0-rc.3", name);
+  }
+  assert.equal(manifest.devDependencies?.["@deepseek-ai/cordis"], "4.2.1");
+  assert.equal(manifest.devDependencies?.["@deepseek-ai/cordis-plugin-include"], "1.2.1");
+  assert.equal(manifest.devDependencies?.["@deepseek-ai/cordis-plugin-loader"], "1.2.1");
+  assert.equal(manifest.devDependencies?.["@deepseek-ai/schemastery"], "3.20.1");
+
+  const workspaceYaml = load(
+    await readFile(new URL("pnpm-workspace.yaml", root), "utf8"),
+  ) as { minimumReleaseAgeExclude?: string[] };
+  const releaseExcludeByPkg = new Map<string, Set<string>>();
+  for (const entry of workspaceYaml.minimumReleaseAgeExclude ?? []) {
+    const splitAt = entry.lastIndexOf("@");
+    if (splitAt <= 0) continue;
+    const pkgName = entry.slice(0, splitAt);
+    const versions = entry
+      .slice(splitAt + 1)
+      .split("||")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const set = releaseExcludeByPkg.get(pkgName) ?? new Set<string>();
+    for (const version of versions) set.add(version);
+    releaseExcludeByPkg.set(pkgName, set);
+  }
+  for (const [name, version] of Object.entries(
+    manifest.devDependencies ?? {},
+  )) {
+    if (name.startsWith("@deepseek-ai/")) {
+      assert.ok(
+        releaseExcludeByPkg.get(name)?.has(version),
+        `pnpm-workspace.yaml minimumReleaseAgeExclude 缺少 ${name}@${version}`,
+      );
+    }
   }
   assert.deepEqual(manifest.peerDependenciesMeta?.react, { optional: true });
   assert.equal(manifest.peerDependencies?.["@deepseek-ai/dsh-agent-preset-registry"], undefined);

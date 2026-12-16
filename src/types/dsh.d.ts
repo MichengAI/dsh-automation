@@ -13,7 +13,7 @@ declare module '@deepseek-ai/cordis' {
     readonly connection: any
     readonly tools: any
     readonly llm?: any
-    readonly systemPrompt?: { section(input: { name: string; order: number; text: string }): () => void }
+    readonly systemPrompt?: { section(input: { name: string; order: number; text: string | ((context: any) => string) }): () => void }
     readonly logger: { warn(message: string): void }
     effect<T>(factory: () => T | Promise<T>, label?: string): T
     on(name: string, listener: (...args: any[]) => any): () => void

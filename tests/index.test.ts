@@ -11,6 +11,7 @@ import {
   needsHumanApproval,
   sessionApprovalPolicy,
 } from '../src/index.ts'
+import { AUTOMATION_PROMPT_NAME, AUTOMATION_PROMPT_TEXT } from '../src/prompt.ts'
 
 const { Context: CordisContext, Service: CordisService } = await import('@deepseek-ai/cordis') as unknown as {
   Context: new () => Context & {
@@ -114,11 +115,17 @@ async function setupApplyHarness(
   options: {
     readonly agentsService: (ctx: InstanceType<typeof CordisContext>, toolsByAgent: Map<string, string[]>) => Record<string, unknown>
     readonly subagentsService?: (ctx: InstanceType<typeof CordisContext>) => Record<string, unknown>
+    readonly toolsExtras?: {
+      readonly get?: (name: string, scope?: unknown, toolSet?: unknown) => unknown
+      readonly registered?: (name: string, scope?: unknown) => unknown
+    }
+    readonly onSection?: (section: { name: string; order: number; text: unknown }) => void
   },
 ) {
   const ctx = new CordisContext()
   const stateDir = mkdtempSync(join(tmpdir(), 'dsh-automation-index-'))
   const toolsByAgent = new Map<string, string[]>()
+  const promptSections: Array<{ name: string; order: number; text: unknown }> = []
   t.after(async () => {
     await ctx.fiber.dispose()
     rmSync(stateDir, { recursive: true, force: true })
@@ -142,7 +149,32 @@ async function setupApplyHarness(
       }
     }
   }
+  if (options.toolsExtras?.get !== undefined) {
+    Object.defineProperty(FakeToolsService.prototype, 'get', {
+      value(...args: unknown[]) {
+        return (options.toolsExtras!.get as (...innerArgs: unknown[]) => unknown)(...args)
+      },
+      configurable: true,
+    })
+  }
+  if (options.toolsExtras?.registered !== undefined) {
+    Object.defineProperty(FakeToolsService.prototype, 'registered', {
+      value(name: string, scope?: unknown) {
+        return options.toolsExtras!.registered!(name, scope)
+      },
+      configurable: true,
+    })
+  }
   await ctx.plugin(FakeToolsService)
+  if (options.onSection !== undefined) {
+    ctx.provide('systemPrompt', {
+      section(input: { name: string; order: number; text: unknown }) {
+        promptSections.push(input)
+        options.onSection?.(input)
+        return () => {}
+      },
+    })
+  }
   ctx.provide('storageDomain', {
     async open() {
       return {
@@ -178,7 +210,7 @@ async function setupApplyHarness(
       stateDir,
     }),
   })
-  return { ctx, toolsByAgent }
+  return { ctx, toolsByAgent, promptSections }
 }
 
 test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注册管理工具并保留可选 subagents 兜底', async (t) => {
@@ -353,4 +385,226 @@ test('0.2.2-rc.1 提供 ctx.agents.roots() 时沿用 roots() 判据', async (t) 
   live.set(createdLegacyChild.agent.id, createdLegacyChild.agent)
   ctx.emit('agent/created', { agent: createdLegacyChild.agent })
   assert.equal(createdLegacyChild.registered.length, 0)
+})
+
+function renderCapturedSection(
+  section: { readonly name: string; readonly text: unknown },
+  assembleContext: unknown,
+): string {
+  assert.equal(section.name, AUTOMATION_PROMPT_NAME)
+  return typeof section.text === 'function'
+    ? String((section.text as (ctx: unknown) => unknown)(assembleContext))
+    : String(section.text)
+}
+
+test('systemPrompt.section 在 chat 受限预设与非根会话隐藏，仅在 automation_create 实际可用或 PTC 根会话可见', async (t: test.TestContext) => {
+  const live = new Map<string, any>()
+  let rootAgent!: ReturnType<typeof makeFakeAgent>
+  let subAgent!: ReturnType<typeof makeFakeAgent>
+  let restrictedMode = false
+  let ptcMode = false
+  let registeredCalls = 0
+  let toolsError: Error | undefined
+  let registeredError: Error | undefined
+
+  const { promptSections } = await setupApplyHarness(t, {
+    agentsService(rootCtx, toolsMap) {
+      rootAgent = makeFakeAgent(rootCtx, 'prompt-root', toolsMap)
+      subAgent = makeFakeAgent(rootCtx, 'prompt-sub', toolsMap, { origin: 'subagent', delegationDepth: 1 })
+      live.set(rootAgent.agent.id, rootAgent.agent)
+      live.set(subAgent.agent.id, subAgent.agent)
+      return {
+        get: (id: string) => live.get(id),
+        list: () => [...live.values()],
+      }
+    },
+    toolsExtras: {
+      get(name: string, scope?: any) {
+        if (toolsError !== undefined) throw toolsError
+        const scopeId = scope?.id ?? scope
+        if (ptcMode) {
+          return name === 'run_code' ? { name: 'run_code' } : undefined
+        }
+        if (restrictedMode) {
+          return name === 'web_search' ? { name: 'web_search' } : undefined
+        }
+        return scopeId === rootAgent.agent.id && name === 'automation_create'
+          ? { name: 'automation_create' }
+          : undefined
+      },
+      registered(name: string, scope?: any) {
+        registeredCalls += 1
+        if (registeredError !== undefined) throw registeredError
+        const scopeId = scope?.id ?? scope
+        return scopeId === rootAgent.agent.id && name === 'automation_create'
+          ? { name: 'automation_create' }
+          : undefined
+      },
+    },
+    onSection: () => {},
+  })
+
+  assert.equal(promptSections.length, 1)
+  const section = promptSections[0]!
+
+  // 1. toolStep.declarations 含 automation_create -> 可见
+  assert.equal(
+    renderCapturedSection(section, {
+      scope: rootAgent.agent,
+      toolStep: { declarations: [{ name: 'automation_create' }] },
+    }),
+    AUTOMATION_PROMPT_TEXT,
+  )
+
+  // 2. Native 允许的根会话（无 toolStep 时走 tools.get）-> 可见
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), AUTOMATION_PROMPT_TEXT)
+
+  // 3. chat 受限预设：toolStep.declarations 不含 automation_create 且不含 run_code -> 隐藏，不得触发 registered
+  registeredCalls = 0
+  assert.equal(
+    renderCapturedSection(section, {
+      scope: rootAgent.agent,
+      toolStep: { declarations: [{ name: 'web_search' }, { name: 'web_fetch' }] },
+    }),
+    '',
+  )
+  assert.equal(registeredCalls, 0)
+
+  // 4. chat 受限预设：无 toolStep 时 tools.get 均返回 undefined，即使 registered 存在也不得回退显示
+  restrictedMode = true
+  registeredCalls = 0
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), '')
+  assert.equal(registeredCalls, 0)
+  restrictedMode = false
+
+  // 5. PTC 模式（toolStep.declarations 含 run_code）：根会话已挂载 -> 可见；子代理未挂载 -> 隐藏
+  ptcMode = true
+  assert.equal(
+    renderCapturedSection(section, {
+      scope: rootAgent.agent,
+      toolStep: { declarations: [{ name: 'run_code' }] },
+    }),
+    AUTOMATION_PROMPT_TEXT,
+  )
+  assert.equal(
+    renderCapturedSection(section, {
+      scope: subAgent.agent,
+      toolStep: { declarations: [{ name: 'run_code' }] },
+    }),
+    '',
+  )
+  // PTC 下 tools.registered 抛非预期错误 -> 记录告警并 fail-closed 隐藏
+  registeredError = new Error('boom-registered')
+  assert.equal(
+    renderCapturedSection(section, {
+      scope: rootAgent.agent,
+      toolStep: { declarations: [{ name: 'run_code' }] },
+    }),
+    '',
+  )
+  registeredError = undefined
+  ptcMode = false
+
+  // 6. tools.get 抛出 ToolRegistryUnavailableError（name 或 code）时才回退 tools.registered
+  toolsError = Object.assign(new Error('no root'), { name: 'ToolRegistryUnavailableError' })
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), AUTOMATION_PROMPT_TEXT)
+  assert.equal(renderCapturedSection(section, { scope: subAgent.agent }), '')
+
+  toolsError = Object.assign(new Error('no root'), { code: 'TOOL_REGISTRY_UNAVAILABLE' })
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), AUTOMATION_PROMPT_TEXT)
+
+  // 7. tools.get 抛出其他非预期错误 -> 记录告警并 fail-closed 隐藏，不回退 registered
+  registeredCalls = 0
+  toolsError = new Error('unexpected tools error')
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), '')
+  assert.equal(registeredCalls, 0)
+  toolsError = undefined
+})
+
+test('systemPrompt.section 在极简测试替身缺失 tools.get 与 tools.registered 时保持可见', async (t: test.TestContext) => {
+  let rootAgent!: ReturnType<typeof makeFakeAgent>
+  const { promptSections } = await setupApplyHarness(t, {
+    agentsService(rootCtx, toolsMap) {
+      rootAgent = makeFakeAgent(rootCtx, 'stub-root', toolsMap)
+      return {
+        get: (id: string) => (id === rootAgent.agent.id ? rootAgent.agent : undefined),
+        list: () => [rootAgent.agent],
+      }
+    },
+    onSection: () => {},
+  })
+
+  assert.equal(promptSections.length, 1)
+  assert.equal(
+    renderCapturedSection(promptSections[0]!, { scope: rootAgent.agent }),
+    AUTOMATION_PROMPT_TEXT,
+  )
+})
+
+test('systemPrompt.section 按 toolSet 是否定义切换 tools.get 参数并在读取 tools 服务抛错时 fail-closed', async (t: test.TestContext) => {
+  const recordedCalls: unknown[][] = []
+  let throwOnToolsLookup = false
+  let rootAgent!: ReturnType<typeof makeFakeAgent>
+  const { ctx, promptSections } = await setupApplyHarness(t, {
+    agentsService(rootCtx, toolsMap) {
+      rootAgent = makeFakeAgent(rootCtx, 'sig-root', toolsMap)
+      return {
+        get: (id: string) => (id === rootAgent.agent.id ? rootAgent.agent : undefined),
+        list: () => [rootAgent.agent],
+      }
+    },
+    toolsExtras: {
+      get(...args: unknown[]) {
+        recordedCalls.push(args)
+        const [name, , toolSet] = args as [string, unknown, { allowAutomation?: boolean } | undefined]
+        if (toolSet !== undefined) {
+          return name === 'automation_create' && toolSet.allowAutomation === true ? { name } : undefined
+        }
+        return name === 'automation_create' ? { name } : undefined
+      },
+    },
+    onSection: () => {},
+  })
+
+  assert.equal(promptSections.length, 1)
+  const section = promptSections[0]!
+
+  // 未传 toolSet 时仅传 2 个参数（兼容 0.3.x 宿主两参签名）
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), AUTOMATION_PROMPT_TEXT)
+  assert.deepEqual(recordedCalls, [['automation_create', rootAgent.agent]])
+
+  // 传入 toolSet 时透传第 3 个参数（兼容 0.2.2-rc.1/rc.5 宿主三参签名）
+  recordedCalls.length = 0
+  assert.equal(
+    renderCapturedSection(section, { scope: rootAgent.agent, toolSet: { allowAutomation: true } }),
+    AUTOMATION_PROMPT_TEXT,
+  )
+  assert.deepEqual(recordedCalls, [['automation_create', rootAgent.agent, { allowAutomation: true }]])
+
+  recordedCalls.length = 0
+  assert.equal(
+    renderCapturedSection(section, { scope: rootAgent.agent, toolSet: { allowAutomation: false } }),
+    '',
+  )
+  assert.deepEqual(recordedCalls, [
+    ['automation_create', rootAgent.agent, { allowAutomation: false }],
+    ['run_code', rootAgent.agent, { allowAutomation: false }],
+  ])
+
+  // ctx.get('tools') 本身抛错时 fail-closed 隐藏且告警，不向调用方抛异常
+  const originalGet = ctx.get.bind(ctx)
+  const warnings: string[] = []
+  const originalWarn = ctx.logger.warn.bind(ctx.logger)
+  ctx.logger.warn = (message: string) => {
+    warnings.push(message)
+    originalWarn(message)
+  }
+  ;(ctx as { get: (name: string) => unknown }).get = (name: string) => {
+    if (name === 'tools' && throwOnToolsLookup) throw new Error('tools service unavailable')
+    return originalGet(name as never)
+  }
+
+  throwOnToolsLookup = true
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), '')
+  assert.ok(warnings.some(line => line.includes('failed to read tools service')))
 })

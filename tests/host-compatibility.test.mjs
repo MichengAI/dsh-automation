@@ -96,7 +96,7 @@ async function ensureToolRuntimeReady(ctx) {
   }
 }
 
-const hostVersion = process.env.DSH_TEST_VERSION ?? "0.3.0-rc.2";
+const hostVersion = process.env.DSH_TEST_VERSION ?? "0.3.0-rc.3";
 const sessionHeaderVersion = 4;
 
 test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动化 RPC`, async (t) => {
@@ -421,6 +421,61 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
       setup: async () => {},
     });
     assert.equal(ctx.tools.get("automation_create", sideSession.agent), undefined);
+
+    const toolsDir = dirname(requireResolver.resolve("@deepseek-ai/dsh-tools"));
+    const { ToolStep } = await import(pathToFileURL(join(toolsDir, "pipeline.js")).href);
+    const hasAutomationPrompt = async (agent) => {
+      const assembly = await ctx.systemPrompt.assemble({
+        agent,
+        session: agent.session,
+        scope: agent,
+        toolStep: ToolStep.capture(ctx.tools, agent),
+      });
+      const section = assembly.sections.find((entry) => entry.name === "tool:automation");
+      return typeof section?.text === "string" && section.text.trim().length > 0;
+    };
+
+    assert.equal(await hasAutomationPrompt(startupRoot.agent), true, "普通根会话必须注入 automation prompt");
+    assert.equal(await hasAutomationPrompt(startupChild.agent), false, "委派子代理必须隐藏 automation prompt");
+    assert.equal(await hasAutomationPrompt(ownedAutomation.agent), false, "自动化自身会话必须隐藏 automation prompt");
+    assert.equal(await hasAutomationPrompt(sideSession.agent), false, "side 会话必须隐藏 automation prompt");
+
+    // 模拟 0.3.0-rc.3 chat 预设的受限 tool-registry-native（只放行 web_search/web_fetch）
+    const chatRestricted = await ctx.agents.create({
+      sessionId: "compat-apply-chat-restricted",
+      meta: { cwd },
+      agentOptions: { provider: "compat", model: "fixed" },
+      setup: async () => {},
+    });
+    assert.ok(ctx.tools.get("automation_create", chatRestricted.agent) !== undefined, "未设受限根前已挂载工具");
+    const restrictedRegistry = {
+      register: () => () => {},
+      include: () => () => {},
+      get: (name) => name === "web_search" ? { name: "web_search", description: "search", parameters: {} } : undefined,
+      getAll: () => [{ name: "web_search", description: "search", parameters: {} }],
+    };
+    const disposeRestricted = chatRestricted.agent.ctx.tools.setRoot(restrictedRegistry);
+    assert.equal(ctx.tools.get("automation_create", chatRestricted.agent), undefined);
+    assert.equal(await hasAutomationPrompt(chatRestricted.agent), false, "chat 受限预设隐藏 automation_create 时必须同步隐藏 prompt");
+    disposeRestricted();
+
+    // 模拟 PTC 模式（root 只暴露 run_code，tools.get('automation_create') 返回 undefined，但注册表已挂载工具）
+    const ptcRoot = await ctx.agents.create({
+      sessionId: "compat-apply-ptc-root",
+      meta: { cwd },
+      agentOptions: { provider: "compat", model: "fixed" },
+      setup: async () => {},
+    });
+    const ptcRegistry = {
+      register: () => () => {},
+      include: () => () => {},
+      get: (name) => name === "run_code" ? { name: "run_code", description: "ptc", parameters: {} } : undefined,
+      getAll: () => [{ name: "run_code", description: "ptc", parameters: {} }],
+    };
+    const disposePtc = ptcRoot.agent.ctx.tools.setRoot(ptcRegistry);
+    assert.equal(ctx.tools.get("automation_create", ptcRoot.agent), undefined);
+    assert.equal(await hasAutomationPrompt(ptcRoot.agent), true, "PTC 根会话已挂载工具时必须保留 automation prompt");
+    disposePtc();
   }
   const sessionPkg = await import("@deepseek-ai/dsh-session");
   let supportsRewindOrigin = false;
