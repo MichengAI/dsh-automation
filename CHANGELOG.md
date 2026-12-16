@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.10] - 2026-12-16
+
+### Host Compatibility
+
+- **Cleaner behavior in restricted host presets**: under restricted presets such as `chat` on DeepSeek Harness `0.3.0-rc.3` and in subagent sessions, unavailable scheduled-task prompt instructions are hidden automatically.
+- **Verification baseline moved to DeepSeek Harness `0.3.0-rc.3`**: Automations are now developed and verified against `0.3.0-rc.3`. The supported host range (`0.2.2-rc.1` upward, ending just before `0.4.0`), compatibility matrix, and multi-language README compatibility notes are updated accordingly.
+
 ## [1.1.9] - 2026-12-16
 
 ### Model Selector & UI Fixes
