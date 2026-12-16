@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.9] - 2026-12-16
+
+### Model Selector & UI Fixes
+
+- **Dynamic model badges from host catalog**: The model dropdown in the scheduled-task creation and edit modal no longer displays a hardcoded `1017` badge for DeepSeek Flash models. It now renders the badge label, localized text, and status tone provided by the host model listing—automatically updating or hiding the badge when official models change.
+
 ## [1.1.8] - 2026-12-15
 
 ### Host Compatibility
