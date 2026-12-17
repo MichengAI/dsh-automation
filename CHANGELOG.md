@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0] - 2026-12-17
+
+### Settings & UX Improvements
+
+- **Profile-managed display settings (upgrade note)**: The three toggles on the Automation plugin details page—entry location, hiding the built-in host automation entry, and showing scheduled sessions in the workspace task tree—are now stored directly in your active DeepSeek Harness profile configuration rather than a separate plugin settings file or browser cache, keeping preferences consistent across browsers and restarts. Upgrading from earlier versions resets these three switches to their defaults (`both` / hide built-in entry enabled / task tree scheduled sessions disabled) without migrating the legacy standalone file, and the `stateDir` plugin option has been removed.
+- **Instant multi-view sync and save-failure recovery**: Updating any display option immediately updates the sidebar, main panel, and task-tree filter; if saving fails, the control reverts cleanly and displays a clear error message.
+
 ## [1.1.10] - 2026-12-16
 
 ### Host Compatibility
