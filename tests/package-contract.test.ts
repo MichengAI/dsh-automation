@@ -103,15 +103,15 @@ test("包保持可安装的 DSH bundle 与 Web client 契约", async () => {
   );
   assert.equal(
     manifest.devDependencies?.["@deepseek-ai/dsh-settings"],
-    "0.3.0-rc.3",
+    "0.3.0-rc.4",
   );
   assert.equal(
     manifest.devDependencies?.["@deepseek-ai/dsh-agent"],
-    "0.3.0-rc.3",
+    "0.3.0-rc.4",
   );
   assert.equal(
     manifest.devDependencies?.["@deepseek-ai/dsh-client-ui-primitives"],
-    "0.3.0-rc.3",
+    "0.3.0-rc.4",
   );
   const hostRange = ">=0.2.2-rc.1 <0.4.0-0";
   assert.equal(manifest.peerDependencies?.["@deepseek-ai/dsh-agent-presets"], undefined);
@@ -127,7 +127,7 @@ test("包保持可安装的 DSH bundle 与 Web client 契约", async () => {
     manifest.devDependencies ?? {},
   )) {
     if (name.startsWith("@deepseek-ai/dsh-"))
-      assert.equal(version, "0.3.0-rc.3", name);
+      assert.equal(version, "0.3.0-rc.4", name);
   }
   assert.equal(manifest.devDependencies?.["@deepseek-ai/cordis"], "4.2.1");
   assert.equal(manifest.devDependencies?.["@deepseek-ai/cordis-plugin-include"], "1.2.1");

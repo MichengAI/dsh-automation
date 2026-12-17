@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1] - 2026-12-17
+
+### Host Compatibility
+
+- **Verified compatibility with DeepSeek Harness `0.3.0-rc.4`**: Automations are now developed and verified against `0.3.0-rc.4`, with existing scheduled tasks and settings continuing to work across `0.2.2-rc.1` through `0.3.x` (`<0.4.0-0`).
+- **Support matrix and documentation updated**: added `0.3.0-rc.4` to milestone host matrix verification and updated multi-language README compatibility notes.
+
 ## [1.2.0] - 2026-12-17
 
 ### Settings & UX Improvements

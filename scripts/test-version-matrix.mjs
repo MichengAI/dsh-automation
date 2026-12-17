@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const versions = ['0.2.2-rc.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3']
+const versions = ['0.2.2-rc.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4']
 const versionsToRun = process.env.DSH_MATRIX_ONLY ? process.env.DSH_MATRIX_ONLY.split(',') : versions
 const legacyPreset = '@deepseek-ai/dsh-agent-presets'
 const presetRegistry = '@deepseek-ai/dsh-agent-preset-registry'
@@ -47,6 +47,7 @@ const HOST_SPEC_BY_VERSION = {
   '0.3.0-rc.1': { toolchain: TOOLCHAIN_030, sessionSplit: true },
   '0.3.0-rc.2': { toolchain: TOOLCHAIN_030, sessionSplit: true },
   '0.3.0-rc.3': { toolchain: TOOLCHAIN_030_RC3, sessionSplit: true },
+  '0.3.0-rc.4': { toolchain: TOOLCHAIN_030_RC3, sessionSplit: true },
 }
 function resolveHostSpec(version) {
   const spec = HOST_SPEC_BY_VERSION[version]
