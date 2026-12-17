@@ -106,32 +106,30 @@ dsh --profile web --dump-config
 ```
 
 Starten Sie DSH Web neu und aktualisieren Sie den Browser (Strg+F5). Fixieren Sie bei Bedarf eine Version mit `@0.1.5` statt `@latest`.
-- **Reverse-Proxy-Betrieb**: Unterstützt Pfad-Präfixe hinter Proxies (z.B. `/app/dsh/`). API-Aufrufe lösen relativ zu `document.baseURI` auf.
 
 ## Plugin-Konfiguration & Schalter
 
-Öffnen Sie:
+Die Einstellungen werden nativ vom Host in der `cordis.patch.yml` des aktiven Profils verwaltet (keine eigene Einstellungsdatei mehr; beim Upgrade von älteren Versionen werden die Schalter ohne automatische Migration auf Standardwerte zurückgesetzt). Öffnen Sie:
 > **Seitenleiste → Plugins → `@michengai/dsh-automation` Details** (Slot `plugins.bundle.config` des Hosts).
 
-Es stehen zwei native Schalter und eine Anzeigeort-Auswahl zur Verfügung:
+Es stehen eine Anzeigeort-Auswahl und zwei native Schalter zur Verfügung:
 
-### 1. Seitenleisteneintrag (`sidebarEntry`)
-- **Standard**: Aktiviert (`true`) / Nahtlose Übernahme bei Neuinstallation
-- **Beschreibung**: Zeigt ein **Geplante Aufgaben**-Symbol in der primären Aktivitätsleiste.
+### 1. Platzierung des Eintrags (`entryLocation`)
+- **Standard**: Beide (`both`; Optionen: `both` / `sidebar` / `settings`)
+- **Beschreibung**: Bestimmt, ob der Eintrag in der Seitenleiste, in den Einstellungen oder an beiden Stellen erscheint.
 - **Wirkung**:
-  - **960px zentrierte Ansicht**: Öffnet das Aufgabenzentrum in einem 960px breiten zentrierten Bereich (analog zum Plugin-Manager).
-  - **Saubere Deaktivierung**: Beim Ausschalten wird der Slot sauber abgemeldet und aktive Ansichten sicher zurückgesetzt.
-  - **Live-Synchronisation**: Der Standard-Einstellungsdialog und die Arbeitsbereichsreiter bleiben synchron verfügbar.
+  - **960px zentrierte Ansicht**: Bei `both` / `sidebar` öffnet der Klick das Aufgabenzentrum in einem 960px breiten zentrierten Bereich.
+  - **Saubere Deaktivierung**: Beim Wechsel zu `settings` wird der Seitenleisten-Slot abgemeldet und eine aktive Ansicht sicher zurückgesetzt.
+  - **Live-Synchronisation**: Geöffnete Ansichten und Seitenleisten-Reiter bleiben in Echtzeit synchron.
 
 ### 2. Offiziellen Automatisierungseintrag ausblenden (`hideOfficialSchedule`)
-- **Standard**: Aktiviert (`true`, abgestimmt auf den Seitenleisteneintrag)
+- **Standard**: Aktiviert (`true`)
 - **Beschreibung**: Blendet den integrierten Host-Eintrag «Automatisierungsaufgaben» (`ui-schedule`) aus, um doppelte Symbole zu verhindern.
 - **Wirkung**:
-  - **Nahtlose Ablösung**: Das integrierte Symbol wird standardmäßig verborgen und durch das Plugin-Symbol ersetzt.
+  - **Nahtlose Ablösung**: Das integrierte Symbol wird standardmäßig verborgen.
   - **Sichere Bereichsrücksetzung**: Befindet sich der Hauptbereich in der offiziellen Zeitplanansicht, wird er sicher auf die Standardunterhaltung zurückgesetzt.
-  - **Flackerfreie Zwischenspeicherung**: Lokale Speicherung verhindert Icon-Flackern bei langsamen Verbindungen.
+  - **Host-gestützte Speicherung**: Änderungen werden live über `configForms` gespeichert; soll bei `entryLocation: settings` der offizielle Eintrag sichtbar sein, schalten Sie diese Option einfach aus.
   - **Rückstandsfreie Wiederherstellung**: Beim Deaktivieren oder Deinstallieren wird der offizielle Eintrag sofort wieder sichtbar.
-  - **Upgradesicherheit**: Hatten Benutzer den Seitenleisteneintrag zuvor deaktiviert, bleibt der offizielle Eintrag standardmäßig sichtbar.
 
 ### 3. Geplante Sitzungen im Aufgabenbaum anzeigen (`taskTreeSessions`)
 - **Standard**: Deaktiviert (`false`, blendet geplante Sitzungen im Aufgabenbaum aus)
@@ -146,10 +144,12 @@ Es stehen zwei native Schalter und eine Anzeigeort-Auswahl zur Verfügung:
 - id: dsh-automation
   name: '@michengai/dsh-automation'
   config:
-    stateDir: D:/Data/dsh-automation   # Optional: Verzeichnis für Konfigurationsdateien
     runTimeoutMinutes: 60              # Optional: Zeitlimit pro Aufgabe in Minuten (Standard: 60, Max: 1440)
     misfireGraceMinutes: 15            # Optional: Toleranzfenster für verpasste Ausführungen (Minuten, Standard: 15)
     historyLimit: 200                  # Optional: Maximale Anzahl an Verlaufseinträgen (Standard: 200)
+    entryLocation: both                # Optional: both / sidebar / settings (Standard: both)
+    hideOfficialSchedule: true         # Optional: Offiziellen Eintrag ausblenden (Standard: true)
+    taskTreeSessions: false            # Optional: Geplante Sitzungen im Aufgabenbaum anzeigen (Standard: false)
 ```
 
 ## Updates

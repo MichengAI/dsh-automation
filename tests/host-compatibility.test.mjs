@@ -1,13 +1,11 @@
 // 独立进程加载 npm 宿主实现，不使用 register-dsh-stubs；模型响应固定且不联网。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
-import { Context, Inject } from "@deepseek-ai/cordis";
+import { Context, Inject, resolveConfig } from "@deepseek-ai/cordis";
 
 const requireResolver = createRequire(import.meta.url);
 import { load } from "js-yaml";
@@ -21,9 +19,8 @@ import AgentLoop from "@deepseek-ai/dsh-agent-loop";
 import ApprovalService from "@deepseek-ai/dsh-user-approval";
 import PermissionPresets from "@deepseek-ai/dsh-permission-presets";
 import * as Connection from "@deepseek-ai/dsh-client-connection";
-import { apply as applyAutomation, inject as automationInject } from "../src/index.ts";
+import { apply as applyAutomation, Config as HostConfig, inject as automationInject } from "../src/index.ts";
 import { registerAutomationRpc } from "../src/rpc.ts";
-import { registerSettingsApi, SettingsManager } from "../src/settings-manager.ts";
 import { createDefinition, createScheduledRun } from "../src/domain.ts";
 import { executeAutomationRun } from "../src/executor.ts";
 
@@ -298,10 +295,8 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   timeout: 10_000,
 }, async (t) => {
   const ctx = new Context();
-  const stateDir = mkdtempSync(join(tmpdir(), "dsh-automation-compat-apply-"));
   t.after(async () => {
     await ctx.fiber.dispose();
-    rmSync(stateDir, { recursive: true, force: true });
   });
   await ctx.plugin(LlmRuntime);
   await installSessionHostPlugins(ctx);
@@ -353,9 +348,6 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   ctx.provide("connection", {
     rpc: { handle: () => async () => {} },
   });
-  ctx.provide("webServer", {
-    register: () => () => {},
-  });
 
   const legacyRoots = typeof ctx.agents.roots === "function";
   const createChild = async (sessionId, rootAgent) => ctx.agents.create(
@@ -389,7 +381,6 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
       runTimeoutMinutes: 60,
       misfireGraceMinutes: 15,
       historyLimit: 200,
-      stateDir,
     }),
   });
 
@@ -502,89 +493,75 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   }
 });
 
-test(`${hostVersion} 真实 Connection 下 WebServer 路由放行已准入 peer 并对反射限制安全降级`, async (t) => {
-  const rootCtx = new Context();
-  const stateDir = mkdtempSync(join(tmpdir(), "dsh-automation-compat-routes-"));
-  t.after(async () => {
-    await rootCtx.fiber.dispose();
-    rmSync(stateDir, { recursive: true, force: true });
-  });
+test(`${hostVersion} 原生 Config volatile 设置字段与 settings.configure 策略兼容性`, async (t) => {
+  assert.equal(automationInject.includes("webServer"), false, "宿主页签设置已交由原生设置托管，不应再声明 webServer 依赖");
+  assert.equal(HostConfig.dict.entryLocation?.meta?.volatile, true, "entryLocation 必须声明为 volatile");
+  assert.equal(HostConfig.dict.hideOfficialSchedule?.meta?.volatile, true, "hideOfficialSchedule 必须声明为 volatile");
+  assert.equal(HostConfig.dict.taskTreeSessions?.meta?.volatile, true, "taskTreeSessions 必须声明为 volatile");
+  assert.notEqual(HostConfig.dict.runTimeoutMinutes?.meta?.volatile, true, "runTimeoutMinutes 保持非 volatile");
+  assert.notEqual(HostConfig.dict.misfireGraceMinutes?.meta?.volatile, true, "misfireGraceMinutes 保持非 volatile");
+  assert.notEqual(HostConfig.dict.historyLimit?.meta?.volatile, true, "historyLimit 保持非 volatile");
+  assert.equal(HostConfig.dict.stateDir, undefined, "不得再在 Config 中声明废弃的 stateDir");
 
-  let record;
-  rootCtx.provide("credentials", {
-    async readRecord() {
-      return record;
-    },
-    async modifyRecord(_key, mutate) {
-      record = await mutate(record);
-      return record;
-    },
-  });
+  const defaults = resolveConfig({ Config: HostConfig }, {});
+  assert.equal(defaults.runTimeoutMinutes, 60);
+  assert.equal(defaults.misfireGraceMinutes, 15);
+  assert.equal(defaults.historyLimit, 200);
+  assert.equal(defaults.entryLocation.get(), "both");
+  assert.equal(defaults.hideOfficialSchedule.get(), true);
+  assert.equal(defaults.taskTreeSessions.get(), false);
 
-  const startupService = "webRuntime";
-  rootCtx.provide(startupService, { trustedHosts: ["127.0.0.1"] });
-  await rootCtx.plugin(Connection, { trustedHosts: ["127.0.0.1"] });
+  for (const loc of ["both", "sidebar", "settings"]) {
+    const resolved = resolveConfig({ Config: HostConfig }, { entryLocation: loc });
+    assert.equal(resolved.entryLocation.get(), loc);
+  }
+  assert.throws(
+    () => resolveConfig({ Config: HostConfig }, { entryLocation: "invalid" }),
+    "非法 entryLocation 必须被宿主 schema 拒绝",
+  );
 
-  const routes = [];
-  rootCtx.provide("webServer", {
-    register: (route) => {
-      routes.push(route);
+  // 同时验证真实 Cordis + settings.configure({ auto: false }, fiber) 与可选缺省兼容
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const configureCalls = [];
+  ctx.provide("settings", {
+    configure(policy, owner) {
+      configureCalls.push({ policy, owner });
       return () => {};
     },
   });
-
-  let pluginCtx;
-  await rootCtx.plugin({
-    inject: ["connection", "webServer"],
-    apply(c) {
-      pluginCtx = c;
-      const manager = new SettingsManager({ ctx: c, stateDir });
-      registerSettingsApi(c, manager);
+  const memTable = () => ({
+    size: 0,
+    get: () => undefined,
+    entries: () => [][Symbol.iterator](),
+    keys: () => [][Symbol.iterator](),
+    put: async () => {},
+    delete: async () => false,
+    update: async () => undefined,
+  });
+  ctx.provide("storageDomain", {
+    async open() {
+      return { name: "dsh_automation", table: memTable, async close() {} };
     },
   });
-  assert.ok(pluginCtx.connection, "Connection 插件必须成功挂载到 pluginCtx");
+  ctx.provide("agents", { list: () => [], onCreated: () => () => {} });
+  ctx.provide("sessions", { list: async () => [], get: () => undefined });
+  ctx.provide("workspaceRegistry", { list: () => [], get: () => undefined, resolveByPath: async () => undefined });
+  ctx.provide("agentDefaultModel", { currentSelection: () => undefined });
+  ctx.provide("agentPresets", { defaultId: "standard" });
+  ctx.provide("permissionPresets", { names: ["read-only"], defaultPreset: "read-only", optionOf: (v) => ({ value: v }), set() {} });
+  ctx.provide("tools", { register: () => () => {} });
+  ctx.provide("connection", { rpc: { handle: () => async () => {} } });
+  ctx.provide("llm", {});
 
-  // 1. 找到注册的 sidebar-entry 路由
-  const sidebarRoute = routes.find((r) => r.path === "/api/michengai/dsh-automation/sidebar-entry");
-  assert.ok(sidebarRoute, "必须成功注册 sidebar-entry 路由");
-
-  // 2. 真实 WebServer 准入 (有 peer): 必须直接放行返回 200，绝不触发 connection.admit
-  let writtenData = "";
-  let statusCode = 0;
-  const fakeRes1 = {
-    writeHead(code) { statusCode = code; },
-    end(data) { if (data) writtenData += data; },
-  };
-  const fakeReq1 = { method: "GET", headers: { host: "127.0.0.1" } };
-  await sidebarRoute.handler(fakeReq1, fakeRes1, { principal: { kind: "owner" } });
-  assert.equal(statusCode, 200);
-  const parsed1 = JSON.parse(writtenData);
-  assert.equal(parsed1.ok, true);
-
-  // 3. 无 peer 传入时: 容错捕获，绝不向外抛出未捕获异常导致 400
-  // 在 0.2.2 (requestRejection 模式) 下未认证返回 401;
-  // 在 0.2.3 (admit 模式) 下受限于反射隔离安全降级放行返回 200
-  writtenData = "";
-  statusCode = 0;
-  const fakeRes2 = {
-    writeHead(code) { statusCode = code; },
-    end(data) { if (data) writtenData += data; },
-  };
-  const fakeReq2 = { method: "GET", headers: { host: "127.0.0.1" } };
-  await sidebarRoute.handler(fakeReq2, fakeRes2, undefined);
-
-  if (typeof pluginCtx.connection.requestRejection === "function") {
-    assert.equal(statusCode, 401, "0.2.2 宿主在无 peer 且请求未认证时返回 401");
-  } else {
-    assert.equal(statusCode, 200, "0.2.3 宿主在反射受限降级下放行返回 200");
-  }
-
-  // 4. 验证 0.2.3 宿主反射限制：仅在提供 admit 方法时验证直接调用的行为，不硬编码内部错误文案
-  if (typeof pluginCtx.connection.admit === "function") {
-    try {
-      pluginCtx.connection.admit({ headers: { host: "127.0.0.1" }, url: "http://127.0.0.1/" });
-    } catch (err) {
-      assert.ok(err instanceof Error, "捕获到的反射限制异常必须是 Error 实例");
-    }
-  }
+  const fiber = ctx.plugin({ Config: HostConfig, inject: automationInject, apply: applyAutomation }, {
+    runTimeoutMinutes: 45,
+    entryLocation: "sidebar",
+    hideOfficialSchedule: false,
+    taskTreeSessions: true,
+  });
+  await fiber;
+  assert.equal(configureCalls.length, 1, "必须通知 settings 关闭自动页面生成");
+  assert.deepEqual(configureCalls[0].policy, { auto: false });
+  assert.equal(configureCalls[0].owner, fiber.ctx.fiber);
 });

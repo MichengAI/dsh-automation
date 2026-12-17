@@ -1,12 +1,18 @@
 /** 独立自动化的 Cordis Host 插件入口。 */
 import type { Context } from '@deepseek-ai/cordis';
+import { type EntryLocation } from './plugin-settings.ts';
 export declare const name = "dsh-automation";
 export declare const inject: string[];
+export type VolatileConfigValue<T> = T | {
+    get(): T;
+};
 export interface Config {
     readonly runTimeoutMinutes?: number;
     readonly misfireGraceMinutes?: number;
     readonly historyLimit?: number;
-    readonly stateDir?: string;
+    readonly entryLocation?: VolatileConfigValue<EntryLocation>;
+    readonly hideOfficialSchedule?: VolatileConfigValue<boolean>;
+    readonly taskTreeSessions?: VolatileConfigValue<boolean>;
 }
 export declare const Config: any;
 export type SessionApprovalPolicy = 'ask' | 'never';

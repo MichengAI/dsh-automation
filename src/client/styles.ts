@@ -188,6 +188,7 @@ export const CSS_TEXT = `
 .dsh-st-bundle-label-box{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;text-align:left}
 .dsh-st-bundle-title{font-size:13px;font-weight:500;line-height:20px;color:var(--dsw-alias-label-primary)}
 .dsh-st-bundle-desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.dsh-st-bundle-error{font-size:12px;line-height:16px;color:var(--dsw-alias-state-error-primary,#ef7272);margin-top:2px}
 `
 
 export function installStyles(): () => void {

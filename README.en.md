@@ -106,32 +106,30 @@ dsh --profile web --dump-config
 ```
 
 Restart DSH Web and hard-refresh the browser. Pin a version with `@0.1.5` instead of `@latest` when needed.
-- **Reverse Proxy Deployment**: Supports running DSH behind a reverse proxy with a path prefix (e.g. `/app/dsh/`). Plugin API endpoints resolve relative to the document base URI (`document.baseURI`) to avoid 404 errors caused by stripped path prefixes.
 
 ## Plugin Configuration & Toggles
 
-The plugin follows standard DSH bundle configuration conventions. Options are located at:
+The plugin uses standard DSH Host native settings persisted per profile in `cordis.patch.yml` (no standalone settings file is kept; upgrading from legacy versions resets toggles to their defaults without migrating the old settings file). Options are located at:
 > **Sidebar → Plugins → Click `@michengai/dsh-automation` details** (the host's `plugins.bundle.config` slot).
 
-Two native switches plus a location selector are available:
+One placement selector plus two native switches are available:
 
-### 1. Sidebar Entry (`sidebarEntry`)
-- **Default**: Enabled (`true`) / Seamless takeover on new installs
-- **Description**: Displays a dedicated **Scheduled Tasks** icon on the primary activity bar.
+### 1. Entry Placement (`entryLocation`)
+- **Default**: Both (`both`; choices: `both` / `sidebar` / `settings`)
+- **Description**: Controls whether the Scheduled Tasks entry appears in the primary activity bar, Settings, or both (at least one is kept).
 - **Effect**:
-  - **960px Centered View**: When enabled, clicking the sidebar icon opens the full task center inside a **960px centered container** (matching host plugin manager conventions). This eliminates vertical scrolling constraints in narrow settings dialogs, providing ample room for multi-step prompts, schedules, and audit records;
-  - **Clean Unregister**: When toggled off, cleanly unregisters the slot and safely switches away if the panel was active;
-  - **Live Synchronization**: The standard Settings modal and the workspace rail tabs remain fully available and in sync regardless of this toggle.
+  - **960px Centered View**: When the sidebar entry is enabled (`both` / `sidebar`), clicking it opens the full task center inside a **960px centered container** (matching host plugin manager conventions), providing ample room for multi-step prompts, schedules, and audit records;
+  - **Clean Unregister**: Switching to `settings` cleanly unregisters the sidebar slot and safely switches away if the panel was active;
+  - **Live Synchronization**: Both the active entry panels and the workspace rail tabs stay synchronized in real time.
 
 ### 2. Hide Official Automation Entry (`hideOfficialSchedule`)
-- **Default**: Enabled (`true`, paired with Sidebar Entry)
+- **Default**: Enabled (`true`)
 - **Description**: Controls whether to hide the host's built-in "Automation tasks" (`ui-schedule`) entry to avoid conflict.
 - **Effect**:
-  - **Clean Sidebar & Seamless Takeover**: Hidden by default on fresh installs while the plugin's own sidebar entry is displayed, avoiding duplicate icons;
-  - **Smart Panel Reset**: When hiding takes effect, if the main view is currently displaying the official schedules panel, it safely resets back to the default conversation view, preventing orphan views;
-  - **Flicker-Free Persistent Caching**: Features client-side local storage caching, eliminating icon flicker even on slow or offline networks;
-  - **Zero Residual Changes**: Toggling off or uninstalling the plugin restores the built-in entry automatically;
-  - **Upgrade Safety**: If an upgrading user had previously disabled `sidebarEntry`, the official entry remains visible by default, avoiding an empty activity bar.
+  - **Clean Sidebar & Seamless Takeover**: Hidden by default on fresh installs, avoiding duplicate sidebar icons;
+  - **Smart Panel Reset**: When hiding takes effect, if the main view is displaying the official schedules panel, it safely resets back to the default conversation view;
+  - **Host-Managed Live Sync**: Read and persisted live through host `configForms`; if you set entry placement to `settings` and want the built-in entry visible, toggle this option off directly on the plugin details page;
+  - **Zero Residual Changes**: Toggling off or uninstalling the plugin restores the built-in entry automatically.
 
 ### 3. Show Automation Sessions in Task Tree (`taskTreeSessions`)
 - **Default**: Disabled (`false`, hides automation sessions in task tree by default to keep workspace clean)
@@ -142,15 +140,18 @@ Two native switches plus a location selector are available:
   - **Lightweight Inter-Plugin Protocol**: Powered by the standard `NativeTabRegistry.sessionFilters` contract without invasive host interception, applying changes instantly and coexisting smoothly with third-party plugins like IM Connect and Archive Manager. Shells lacking this protocol degrade safely with a warning.
 
 ### 4. Storage & Host Configuration (`cordis.patch.yml`)
-The following configuration parameters can be declared under your profile's `cordis.patch.yml`:
+The three UI switches above (`.volatile()`) are managed live from the plugin details page, while the operational parameters below can be customized under your profile's `cordis.patch.yml` (updating toggles preserves these parameters):
 ```yaml
 - id: dsh-automation
   name: '@michengai/dsh-automation'
   config:
-    stateDir: D:/Data/dsh-automation   # Optional: custom path for settings.json, defaults to active profile directory
     runTimeoutMinutes: 60              # Optional: task execution timeout in minutes (default: 60, max: 1440)
     misfireGraceMinutes: 15            # Optional: grace window for missed runs in minutes (default: 15, max: 10080)
     historyLimit: 200                  # Optional: max audit log entries to retain (default: 200, max: 5000)
+    # UI preferences (managed live from plugin details)
+    entryLocation: both                # Optional: both / sidebar / settings (default: both)
+    hideOfficialSchedule: true         # Optional: hide built-in schedule entry (default: true)
+    taskTreeSessions: false            # Optional: show scheduled run sessions in task tree (default: false)
 ```
 
 ## Updating

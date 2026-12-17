@@ -7,26 +7,38 @@ import { AUTOMATION_PROMPT_NAME, AUTOMATION_PROMPT_ORDER, AUTOMATION_PROMPT_TEXT
 import { registerAutomationRpc } from './rpc.ts'
 import { AutomationService } from './service.ts'
 import { registerAutomationTools } from './tools.ts'
-import { registerSettingsApi, SettingsManager } from './settings-manager.ts'
+import {
+  DEFAULT_ENTRY_LOCATION,
+  DEFAULT_HIDE_OFFICIAL_SCHEDULE,
+  DEFAULT_TASK_TREE_SESSIONS,
+  ENTRY_LOCATIONS,
+  type EntryLocation,
+} from './plugin-settings.ts'
 
 export const name = 'dsh-automation'
 export const inject = [
   'storageDomain', 'agents', 'sessions', 'workspaceRegistry', 'agentDefaultModel',
-  'agentPresets', 'permissionPresets', 'tools', 'connection', 'llm', 'webServer',
+  'agentPresets', 'permissionPresets', 'tools', 'connection', 'llm',
 ]
+
+export type VolatileConfigValue<T> = T | { get(): T }
 
 export interface Config {
   readonly runTimeoutMinutes?: number
   readonly misfireGraceMinutes?: number
   readonly historyLimit?: number
-  readonly stateDir?: string
+  readonly entryLocation?: VolatileConfigValue<EntryLocation>
+  readonly hideOfficialSchedule?: VolatileConfigValue<boolean>
+  readonly taskTreeSessions?: VolatileConfigValue<boolean>
 }
 
 export const Config = z.object({
   runTimeoutMinutes: z.number().step(1).min(1).max(1_440).default(60),
   misfireGraceMinutes: z.number().step(1).min(0).max(10_080).default(15),
   historyLimit: z.number().step(1).min(1).max(5_000).default(200),
-  stateDir: z.string(),
+  entryLocation: z.union([...ENTRY_LOCATIONS]).default(DEFAULT_ENTRY_LOCATION).volatile(),
+  hideOfficialSchedule: z.boolean().default(DEFAULT_HIDE_OFFICIAL_SCHEDULE).volatile(),
+  taskTreeSessions: z.boolean().default(DEFAULT_TASK_TREE_SESSIONS).volatile(),
 })
 
 const MUTATING_TOOLS = new Set([
@@ -215,18 +227,25 @@ export function isRootAgent(ctx: Context, agent: any): boolean {
 }
 
 export async function apply(ctx: Context, rawConfig: Config): Promise<void> {
-  const settingsManager = new SettingsManager({
-    ctx,
-    ...(rawConfig.stateDir !== undefined ? { stateDir: rawConfig.stateDir } : {}),
-  })
-  ctx.effect(() => registerSettingsApi(ctx, settingsManager), 'dsh-automation: settings api')
-  const config = rawConfig as Required<Config>
+  // 自有插件详情页设置卡负责编辑，通知宿主不额外自动生成配置页面；settings 缺失或不含 configure 时静默跳过。
+  if (typeof (ctx as any).inject === 'function') {
+    ctx.effect(() => {
+      const policyFiber = (ctx as any).inject(['settings'], (child: any) => {
+        if (typeof child.settings?.configure !== 'function') return
+        child.effect(() => ((ctx as any).fiber ? child.settings.configure({ auto: false }, (ctx as any).fiber) : () => {}))
+      })
+      return () => Promise.resolve(policyFiber?.dispose?.()).catch(() => {})
+    }, 'dsh-automation: settings policy')
+  }
+  const runTimeoutMinutes = rawConfig?.runTimeoutMinutes ?? 60
+  const misfireGraceMinutes = rawConfig?.misfireGraceMinutes ?? 15
+  const historyLimit = rawConfig?.historyLimit ?? 200
   await ctx.effect(async () => {
     let alive = true
     const service = await AutomationService.open(ctx, {
-      runTimeoutMs: config.runTimeoutMinutes * 60_000,
-      misfireGraceMs: config.misfireGraceMinutes * 60_000,
-      historyLimit: config.historyLimit,
+      runTimeoutMs: runTimeoutMinutes * 60_000,
+      misfireGraceMs: misfireGraceMinutes * 60_000,
+      historyLimit,
     })
     const agentTools = new Map<object, () => void | Promise<void>>()
     let cleaned = false

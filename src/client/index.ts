@@ -24,8 +24,7 @@ import { AutomationNavIcon, installSettingsNavIcon } from './settings-nav-icon.j
 import { createSettingsNavIconSlot } from './settings-icon-slot.js'
 import { clearAutomationTaskSettingsRequest, requestAutomationTaskSettings, type AutomationTaskSettingsRequest } from './task-settings-request.js'
 import { clearAutomationCreateTaskRequest, requestAutomationCreateTask } from './create-task-request.js'
-import { resolveApiUrl } from './api-base.js'
-import { setupSidebarEntry } from './bundle-config.js'
+import { setupSidebarEntry, type SidebarController } from './bundle-config.js'
 
 export const name = 'dsh-automation-client'
 export const inject = ['slots', 'locale', 'connection', 'sessions']
@@ -75,22 +74,14 @@ export function apply(ctx: ClientContext): void {
     const registered = await runtime.registerWorkspace(picked)
     return registered.id
   }
-  const api = async (path: string, options?: RequestInit): Promise<any> => {
-    const targetUrl = resolveApiUrl(`/api/michengai/dsh-automation${path}`)
-    const headers = Object.assign({
-      'x-michengai-client': '1',
-    }, options?.headers)
-    const res = await fetch(targetUrl, { ...options, headers })
-    const json = await res.json()
-    if (!res.ok) throw new Error(json?.error ?? 'request failed')
-    return json
-  }
   let syncActiveTaskTreeFilter = (): void => undefined
   let offSettingsSection: (() => void) | null = null
   let settingsSectionSupported = false
+  let settingsSectionEnabled = true
+  let sidebarController: SidebarController | undefined
 
   /** 入口位置是否仍包含设置页分区（侧栏模式下设置页不应留入口与导航图标） */
-  const isSettingsEntryEnabled = (): boolean => sidebarController?.isSettingsSectionEnabled?.() ?? true
+  const isSettingsEntryEnabled = (): boolean => sidebarController?.isSettingsSectionEnabled?.() ?? settingsSectionEnabled
 
   const mountSettingsSection = () => {
     if (!settingsSectionSupported || offSettingsSection) return
@@ -154,8 +145,7 @@ export function apply(ctx: ClientContext): void {
     warn: (reason: unknown) => console.warn('automation: register settings.section.icon failed:', reason),
   })
 
-  const sidebarController = setupSidebarEntry(ctx, {
-    callApi: api,
+  sidebarController = setupSidebarEntry(ctx, {
     renderPanel: (ownerProps) => createElement(AutomationView, {
       t,
       permissionT: ownerProps.permissionT ?? permissionT,
@@ -176,12 +166,16 @@ export function apply(ctx: ClientContext): void {
     onTaskTreeSessionsChange: () => {
       syncActiveTaskTreeFilter()
     },
-    onLocationChange: () => {
+    onLocationChange: (location) => {
+      settingsSectionEnabled = location !== 'settings'
       syncSettingsSection()
       settingsIconSlot.sync()
     },
   })
-  ctx.effect(() => () => sidebarController.destroy(), 'dsh-automation: sidebar entry')
+  settingsSectionEnabled = sidebarController.isSettingsSectionEnabled()
+  syncSettingsSection()
+  settingsIconSlot.sync()
+  ctx.effect(() => () => sidebarController?.destroy(), 'dsh-automation: sidebar entry')
   const openTaskSettings = (request: AutomationTaskSettingsRequest): void => {
     requestAutomationTaskSettings(request)
     openSettingsSection(
@@ -599,6 +593,5 @@ function readSlotEntries(ctx: ClientContext, name: string): readonly unknown[] {
   }
 }
 
-export { resolveApiUrl } from './api-base.js'
 export { setupSidebarEntry } from './bundle-config.js'
 

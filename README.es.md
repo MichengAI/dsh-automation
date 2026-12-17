@@ -106,32 +106,30 @@ dsh --profile web --dump-config
 ```
 
 Reinicie DSH Web y fuerce la recarga del navegador (Ctrl+F5). Fije una versión con `@0.1.5` en lugar de `@latest` si lo requiere.
-- **Despliegue tras proxy inverso**: Admite prefijos de ruta detrás de proxies (ej. `/app/dsh/`). Las llamadas API se resuelven de forma relativa a `document.baseURI`.
 
 ## Configuración y opciones del complemento
 
-Acceda a:
+Las preferencias se guardan de forma nativa en el perfil (`cordis.patch.yml`), sin archivos de ajustes propios; al actualizar desde versiones anteriores, los interruptores vuelven a sus valores predeterminados sin migrar archivos antiguos. Acceda a:
 > **Barra lateral → Complementos → Detalles de `@michengai/dsh-automation`** (ranura `plugins.bundle.config` del host).
 
-Aquí se proporcionan dos interruptores nativos y un selector de ubicación:
+Se proporcionan un selector de ubicación y dos interruptores nativos:
 
-### 1. Entrada en barra lateral (`sidebarEntry`)
-- **Predeterminado**: Activado (`true`) / Traspaso fluido en nuevas instalaciones
-- **Descripción**: Muestra un icono de **Tareas programadas** en la barra de actividad izquierda.
+### 1. Ubicación de acceso (`entryLocation`)
+- **Predeterminado**: Ambos (`both`; opciones: `both` / `sidebar` / `settings`)
+- **Descripción**: Controla si el acceso se muestra en la barra lateral, en Ajustes o en ambos.
 - **Efecto**:
-  - **Vista centrada de 960px**: Abre el centro de tareas en un contenedor centrado y amplio de 960px, superando las limitaciones de espacio de los diálogos modales.
-  - **Desregistro limpio**: Al desactivar, anula el registro de la ranura de forma segura y devuelve la vista a un estado neutro si estaba activa.
-  - **Sincronización en vivo**: El modal de ajustes estándar y las pestañas del espacio de trabajo permanecen completamente disponibles y sincronizados.
+  - **Vista centrada de 960px**: Con `both` o `sidebar`, abre el centro de tareas en un contenedor amplio de 960px.
+  - **Desregistro limpio**: Al cambiar a `settings`, anula el registro de la ranura lateral y devuelve la vista activa si estaba abierta.
+  - **Sincronización en vivo**: Las vistas activas y las pestañas laterales se mantienen sincronizadas.
 
 ### 2. Ocultar entrada oficial de automatización (`hideOfficialSchedule`)
-- **Predeterminado**: Activado (`true`, coordinado con la entrada de la barra lateral)
+- **Predeterminado**: Activado (`true`)
 - **Descripción**: Oculta la entrada incorporada «Tareas de automatización» (`ui-schedule`) del host para evitar duplicados.
 - **Efecto**:
-  - **Sustitución fluida**: Oculto por defecto mientras se muestra la entrada del complemento, evitando iconos duplicados.
+  - **Sustitución fluida**: Oculto por defecto para evitar iconos duplicados.
   - **Reinicio inteligente del panel**: Si la vista principal mostraba los horarios oficiales, se restablece de forma segura a la conversación por defecto.
-  - **Caché local sin parpadeos**: Dispone de almacenamiento local en el cliente que previene parpadeos de iconos incluso sin conexión.
+  - **Sincronización con el host**: Se guarda en vivo mediante `configForms`; si elige `settings` y quiere mostrar la entrada oficial, desactive este interruptor.
   - **Restauración sin residuos**: Desactivar o desinstalar restaura la entrada oficial de inmediato.
-  - **Seguridad en actualizaciones**: Si el usuario había desactivado `sidebarEntry` previamente, la entrada oficial permanece visible para evitar una barra vacía.
 
 ### 3. Mostrar sesiones programadas en el árbol de tareas (`taskTreeSessions`)
 - **Predeterminado**: Desactivado (`false`, oculta sesiones programadas en el árbol para mantener el área limpia)
@@ -146,10 +144,12 @@ Aquí se proporcionan dos interruptores nativos y un selector de ubicación:
 - id: dsh-automation
   name: '@michengai/dsh-automation'
   config:
-    stateDir: D:/Data/dsh-automation   # Opcional: directorio para almacenar configuración (por defecto en perfil activo)
     runTimeoutMinutes: 60              # Opcional: tiempo de espera en minutos (predeterminado: 60, máx: 1440)
     misfireGraceMinutes: 15            # Opcional: ventana de tolerancia tras omisión en minutos (predeterminado: 15)
     historyLimit: 200                  # Opcional: registros de historial a conservar (predeterminado: 200)
+    entryLocation: both                # Opcional: both / sidebar / settings (predeterminado: both)
+    hideOfficialSchedule: true         # Opcional: ocultar entrada oficial (predeterminado: true)
+    taskTreeSessions: false            # Opcional: mostrar sesiones en árbol de tareas (predeterminado: false)
 ```
 
 ## Actualizaciones

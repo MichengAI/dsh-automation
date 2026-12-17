@@ -1,14 +1,12 @@
 import { type ReactElement } from 'react';
+import type { ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client';
 import type { ClientContext } from './contracts.js';
-import type { EntryLocation } from '../settings-manager.js';
+import { type EntryLocation } from '../plugin-settings.js';
+export type { EntryLocation };
 export declare const BUNDLE_KEY = "@michengai/dsh-automation";
 export declare const SIDEBAR_PANEL_ID = "dsh-automation";
 export declare const SIDEBAR_PANEL_ORDER = 4;
 export declare const HIDE_OFFICIAL_SCHEDULE_STYLE_TAG = "dsh-automation-hide-official-schedule";
-export declare const STORAGE_KEY_HIDE_OFFICIAL = "dsh-automation.hide-official-schedule";
-export declare const STORAGE_KEY_SIDEBAR_ENTRY = "dsh-automation.sidebar-entry";
-export declare const STORAGE_KEY_ENTRY_LOCATION = "dsh-automation.entry-location";
-export declare const STORAGE_KEY_TASK_TREE_SESSIONS = "dsh-automation.task-tree-sessions";
 /** 生成屏蔽规则：按传入的标签清单一律去重、去空白并转义，调用方负责合并运行时标签与兜底清单。无标签时返回空串。 */
 export declare function hideOfficialScheduleCss(labels?: readonly string[]): string;
 export type OfficialScheduleLabelsContext = {
@@ -21,10 +19,6 @@ export type OfficialScheduleLabelsContext = {
  * 拿不到时（未装官方面板插件、宿主改命名空间、词条缺失返回键名）回落到 8 语兜底清单。
  */
 export declare function resolveOfficialScheduleLabels(ctx?: OfficialScheduleLabelsContext): readonly string[];
-export declare function readCachedEntryLocation(): EntryLocation;
-export declare function readCachedSidebarEntry(): boolean;
-export declare function readCachedHideOfficial(): boolean;
-export declare function readCachedTaskTreeSessions(): boolean;
 export declare function applyHideOfficialScheduleStyle(hidden: boolean, labels?: readonly string[]): void;
 export declare function AutomationSidebarIcon(props: {
     readonly size?: number;
@@ -33,6 +27,9 @@ export interface BundleConfigCardProps {
     readonly t: (key: string) => string;
     readonly location?: EntryLocation;
     readonly onLocationChange?: (location: EntryLocation) => void;
+    readonly errorMessage?: string | null;
+    readonly officialScheduleErrorMessage?: string | null;
+    readonly taskTreeSessionsErrorMessage?: string | null;
     readonly enabled?: boolean;
     readonly disabled?: boolean;
     readonly onToggle?: (next: boolean) => void;
@@ -54,13 +51,15 @@ export interface BundleConfigWrapperProps {
     readonly setHideOfficialSchedule?: (next: boolean) => Promise<boolean>;
     readonly getTaskTreeSessionsEnabled?: () => boolean;
     readonly setTaskTreeSessions?: (next: boolean) => Promise<boolean>;
+    readonly isWritable?: () => boolean;
     readonly subscribe: (listener: () => void) => () => void;
 }
 export declare function AutomationBundleConfigCardWrapper(props: BundleConfigWrapperProps): ReactElement;
 export interface SetupSidebarEntryOptions {
-    readonly callApi: (path: string, options?: RequestInit) => Promise<any>;
     readonly renderPanel: (ownerProps: any) => ReactElement;
     readonly ns: string;
+    readonly settingsNamespace?: string;
+    readonly configForms?: ConfigForms;
     readonly injectProps?: Record<string, unknown> | (() => Record<string, unknown>);
     readonly onTaskTreeSessionsChange?: (enabled: boolean) => void;
     readonly onLocationChange?: (location: EntryLocation) => void;

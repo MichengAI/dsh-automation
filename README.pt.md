@@ -106,32 +106,30 @@ dsh --profile web --dump-config
 ```
 
 Reinicie o DSH Web e recarregue o navegador (Ctrl+F5). Fixe uma versão com `@0.1.5` em vez de `@latest` se desejar.
-- **Atrás de proxy reverso**: Suporta prefixos de caminho (ex: `/app/dsh/`). As chamadas de API são resolvidas em relação a `document.baseURI`.
 
 ## Configurações e opções do plugin
 
-Acesse:
+As preferências são gerenciadas nativamente pelo host no `cordis.patch.yml` do perfil ativo (sem arquivo separado de configurações; ao atualizar de versões antigas, os seletores voltam ao padrão sem migração automática). Acesse:
 > **Barra lateral → Plugins → Detalhes de `@michengai/dsh-automation`** (slot `plugins.bundle.config` do host).
 
-São fornecidos dois interruptores nativos e um seletor de localização:
+Estão disponíveis um seletor de localização e dois interruptores nativos:
 
-### 1. Entrada na barra lateral (`sidebarEntry`)
-- **Padrão**: Ativado (`true`) / Transição suave em novas instalações
-- **Descrição**: Exibe o ícone **Tarefas agendadas** na barra de atividades principal.
+### 1. Localização do acesso (`entryLocation`)
+- **Padrão**: Ambos (`both`; opções: `both` / `sidebar` / `settings`)
+- **Descrição**: Define se o acesso aparece na barra lateral, nas configurações ou em ambos.
 - **Efeito**:
-  - **Visualização ampla de 960px**: Abre a central de tarefas em um contêiner centralizado de 960px, eliminando limites de espaço dos diálogos modais.
-  - **Desregistro seguro**: Desligar o interruptor remove o slot de forma limpa e reposiciona a visualização caso estivesse aberta.
-  - **Sincronização ao vivo**: O diálogo padrão de configurações e as abas do painel lateral continuam sincronizados.
+  - **Visualização ampla de 960px**: Com `both` ou `sidebar`, abre a central de tarefas em um contêiner centralizado de 960px.
+  - **Desregistro seguro**: Ao mudar para `settings`, remove o slot lateral e reposiciona a visualização ativa caso estivesse aberta.
+  - **Sincronização ao vivo**: Os painéis e as abas laterais permanecem sincronizados.
 
 ### 2. Ocultar entrada oficial de automação (`hideOfficialSchedule`)
-- **Padrão**: Ativado (`true`, coordenado com a entrada da barra lateral)
+- **Padrão**: Ativado (`true`)
 - **Descrição**: Oculta a entrada nativa «Tarefas de automação» (`ui-schedule`) do host, evitando duplicidades.
 - **Efeito**:
-  - **Substituição direta**: A entrada oficial é ocultada para destacar a central de tarefas do plugin.
+  - **Substituição direta**: A entrada oficial é ocultada por padrão.
   - **Restauração inteligente**: Se a tela principal exibia o agendador padrão, ela retorna com segurança para a conversa ativa.
-  - **Cache local estável**: O armazenamento no cliente elimina cintilação de ícones mesmo com conexões lentas.
+  - **Gerenciado pelo host**: Persistido em tempo real via `configForms`; caso escolha `settings` e queira exibir a entrada oficial, basta desativar este interruptor.
   - **Restauração limpa**: Desativar ou desinstalar restaura o ícone nativo sem deixar resíduos.
-  - **Compatibilidade com upgrades**: Se o usuário havia desligado `sidebarEntry`, a entrada oficial permanece visível para não esvaziar a barra.
 
 ### 3. Exibir sessões agendadas na árvore de tarefas (`taskTreeSessions`)
 - **Padrão**: Desativado (`false`, oculta tarefas agendadas na árvore principal)
@@ -146,10 +144,12 @@ São fornecidos dois interruptores nativos e um seletor de localização:
 - id: dsh-automation
   name: '@michengai/dsh-automation'
   config:
-    stateDir: D:/Data/dsh-automation   # Opcional: diretório de dados (padrão no perfil ativo)
     runTimeoutMinutes: 60              # Opcional: tempo limite da tarefa em minutos (padrão: 60, máx: 1440)
     misfireGraceMinutes: 15            # Opcional: tolerância para execuções perdidas (minutos)
     historyLimit: 200                  # Opcional: total de registros de histórico (padrão: 200)
+    entryLocation: both                # Opcional: both / sidebar / settings (padrão: both)
+    hideOfficialSchedule: true         # Opcional: ocultar entrada oficial (padrão: true)
+    taskTreeSessions: false            # Opcional: exibir sessões na árvore de tarefas (padrão: false)
 ```
 
 ## Atualizações

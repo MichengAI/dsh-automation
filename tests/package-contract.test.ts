@@ -79,7 +79,31 @@ test("包保持可安装的 DSH bundle 与 Web client 契约", async () => {
   );
   assert.equal(
     manifest.peerDependencies?.["@deepseek-ai/schemastery"],
-    ">=3.18.1 <4.0.0",
+    ">=3.19.0 <4.0.0",
+  );
+  assert.equal(
+    manifest.peerDependencies?.["@deepseek-ai/dsh-settings"],
+    ">=0.2.2-rc.1 <0.4.0-0",
+  );
+  assert.deepEqual(
+    manifest.peerDependenciesMeta?.["@deepseek-ai/dsh-client-ui-settings"],
+    { optional: true },
+  );
+  assert.deepEqual(
+    manifest.peerDependenciesMeta?.["@deepseek-ai/dsh-settings"],
+    { optional: true },
+  );
+  assert.equal(
+    manifest.peerDependencies?.["@deepseek-ai/dsh-host-webserver"],
+    undefined,
+  );
+  assert.equal(
+    manifest.devDependencies?.["@deepseek-ai/dsh-host-webserver"],
+    undefined,
+  );
+  assert.equal(
+    manifest.devDependencies?.["@deepseek-ai/dsh-settings"],
+    "0.3.0-rc.3",
   );
   assert.equal(
     manifest.devDependencies?.["@deepseek-ai/dsh-agent"],

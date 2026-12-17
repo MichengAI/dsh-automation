@@ -1,244 +1,256 @@
+import assert from 'node:assert/strict'
 import test from 'node:test'
-import assert from 'node:assert'
-import http from 'node:http'
-import fs from 'node:fs'
-import path from 'node:path'
-import os from 'node:os'
-import { registerSettingsApi, SettingsManager } from '../src/settings-manager.ts'
+import { createElement } from 'react'
+import {
+  AUTOMATION_SETTINGS_NAMESPACE,
+  DEFAULT_ENTRY_LOCATION,
+  DEFAULT_HIDE_OFFICIAL_SCHEDULE,
+  DEFAULT_TASK_TREE_SESSIONS,
+  normalizeAutomationUiSettings,
+  normalizeEntryLocation,
+  normalizeHideOfficialSchedule,
+  normalizeTaskTreeSessions,
+} from '../src/plugin-settings.ts'
+import { apply as applyHost, Config as HostConfig, inject as hostInject } from '../src/index.ts'
+import { setupSidebarEntry } from '../src/client/bundle-config.tsx'
 
-test('SettingsManager HTTP API 真实服务端端到端 (完整用例覆盖)', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-automation-e2e-'))
+const { Context } = await import('@deepseek-ai/cordis') as unknown as {
+  Context: new () => any
+}
 
-  let rejectionCode: 401 | 403 | undefined = undefined
-  let connectionMode: 'requestRejection' | 'admit' | 'error' = 'requestRejection'
-  let passPeer = false
-  let admitCalls = 0
-  let requestRejectionCalls = 0
-  const routes: any[] = []
-
-  const mockWebServer = {
-    register(route: any) {
-      routes.push(route)
-      return () => {}
+function createMockConfigForm(
+  initial: Partial<{ entryLocation: string; hideOfficialSchedule: boolean; taskTreeSessions: boolean }> = {},
+  options: {
+    writable?: boolean
+    status?: 'loading' | 'ready' | 'unavailable'
+    onSet?: (field: string, value: unknown) => Promise<boolean>
+  } = {},
+) {
+  let snap = {
+    status: options.status ?? 'ready',
+    value: {
+      entryLocation: 'both',
+      hideOfficialSchedule: true,
+      taskTreeSessions: false,
+      ...initial,
     },
+    base: {},
+    user: {},
+    revision: 1,
+    writable: options.writable ?? true,
   }
+  const listeners = new Set<() => void>()
+  const setCalls: Array<{ field: string; value: unknown }> = []
 
-  const fakeCtx: any = {
-    webServer: mockWebServer,
-    get(name: string) {
-      if (name === 'connection') {
-        if (connectionMode === 'error') {
-          return {
-            admit: () => {
-              admitCalls++
-              throw new Error('cannot get property "connection.authentication" without inject')
-            },
-          }
-        }
-        if (connectionMode === 'admit') {
-          return {
-            admit: () => {
-              admitCalls++
-              return rejectionCode !== undefined ? { rejection: rejectionCode } : {}
-            },
-          }
-        }
-        return {
-          requestRejection: () => {
-            requestRejectionCalls++
-            return rejectionCode
-          },
-        }
+  const form = {
+    setCalls,
+    getSnapshot: () => snap,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => { listeners.delete(fn) }
+    },
+    pushHostUpdate(nextSnap: typeof snap) {
+      snap = nextSnap
+      for (const fn of [...listeners]) fn()
+    },
+    async set(field: string, value: unknown) {
+      setCalls.push({ field, value })
+      if (options.onSet) {
+        const accepted = await options.onSet(field, value)
+        if (!accepted) return false
       }
-      return undefined
-    },
-    root: {
-      config: {},
+      if (!snap.writable || snap.status !== 'ready') return false
+      snap = {
+        ...snap,
+        revision: (snap.revision ?? 0) + 1,
+        value: { ...snap.value, [field]: value },
+      }
+      for (const fn of [...listeners]) fn()
+      return true
     },
   }
 
-  const manager = new SettingsManager({ ctx: fakeCtx, stateDir: tmpDir })
-  registerSettingsApi(fakeCtx, manager)
+  return {
+    form,
+    forms: {
+      get: (ns: string) => {
+        if (ns !== AUTOMATION_SETTINGS_NAMESPACE) throw new Error(`unexpected namespace: ${ns}`)
+        return form
+      },
+    },
+  }
+}
 
-  const server = http.createServer(async (req, res) => {
-    const match = routes.find(r => r.path === req.url)
-    if (!match) {
-      res.statusCode = 404
-      res.end('Not Found')
-      return
-    }
-    await match.handler(req, res, passPeer ? { principal: { kind: 'owner' } } : undefined)
+test('plugin-settings 纯契约常量与归一化回退', () => {
+  assert.equal(AUTOMATION_SETTINGS_NAMESPACE, 'dsh-automation')
+  assert.equal(DEFAULT_ENTRY_LOCATION, 'both')
+  assert.equal(DEFAULT_HIDE_OFFICIAL_SCHEDULE, true)
+  assert.equal(DEFAULT_TASK_TREE_SESSIONS, false)
+
+  assert.equal(normalizeEntryLocation('both'), 'both')
+  assert.equal(normalizeEntryLocation('sidebar'), 'sidebar')
+  assert.equal(normalizeEntryLocation('settings'), 'settings')
+  assert.equal(normalizeEntryLocation('invalid'), 'both')
+  assert.equal(normalizeEntryLocation(undefined), 'both')
+
+  assert.equal(normalizeHideOfficialSchedule(false), false)
+  assert.equal(normalizeHideOfficialSchedule(true), true)
+  assert.equal(normalizeHideOfficialSchedule('false'), true)
+
+  assert.equal(normalizeTaskTreeSessions(true), true)
+  assert.equal(normalizeTaskTreeSessions(false), false)
+  assert.equal(normalizeTaskTreeSessions('true'), false)
+
+  assert.deepEqual(normalizeAutomationUiSettings(null), {
+    entryLocation: 'both',
+    hideOfficialSchedule: true,
+    taskTreeSessions: false,
+  })
+  assert.deepEqual(normalizeAutomationUiSettings({
+    entryLocation: 'sidebar',
+    hideOfficialSchedule: false,
+    taskTreeSessions: true,
+  }), {
+    entryLocation: 'sidebar',
+    hideOfficialSchedule: false,
+    taskTreeSessions: true,
+  })
+})
+
+test('宿主 apply 注册 settings auto:false 策略，且在缺少 settings/webServer 时仍可启动', async () => {
+  assert.equal(hostInject.includes('webServer'), false, 'host inject 不得包含 webServer')
+  assert.ok(HostConfig, '必须导出 Config schema')
+
+  const makeTable = () => ({
+    size: 0,
+    get: () => undefined,
+    entries: () => [][Symbol.iterator](),
+    keys: () => [][Symbol.iterator](),
+    put: async () => {},
+    delete: async () => false,
+    update: async () => undefined,
+  })
+  const provideBaseServices = (ctx: any) => {
+    ctx.provide('storageDomain', {
+      open: async () => ({ name: 'dsh_automation', table: makeTable, close: async () => {} }),
+    })
+    ctx.provide('agents', { list: () => [], onCreated: () => () => {} })
+    ctx.provide('sessions', { list: async () => [], get: () => undefined })
+    ctx.provide('workspaceRegistry', { list: () => [], get: () => undefined, resolveByPath: async () => undefined })
+    ctx.provide('agentDefaultModel', { currentSelection: () => undefined })
+    ctx.provide('agentPresets', { defaultId: 'standard' })
+    ctx.provide('permissionPresets', { names: ['read-only'], defaultPreset: 'read-only', optionOf: (v: string) => ({ value: v }), set() {} })
+    ctx.provide('tools', { register: () => () => {} })
+    ctx.provide('connection', { rpc: { handle: () => async () => {} } })
+    ctx.provide('llm', {})
+  }
+
+  // 1. 有 settings 服务时调用 settings.configure({ auto: false }, fiber)
+  const ctxWithSettings = new Context() as any
+  const configureCalls: Array<{ policy: unknown; owner: unknown }> = []
+  let disposedPolicy = false
+  provideBaseServices(ctxWithSettings)
+  ctxWithSettings.provide('settings', {
+    configure(policy: unknown, owner: unknown) {
+      configureCalls.push({ policy, owner })
+      return () => { disposedPolicy = true }
+    },
+  })
+  const fiber1 = ctxWithSettings.plugin({ inject: hostInject, apply: applyHost })
+  await fiber1
+  assert.equal(configureCalls.length, 1, '必须调用一次 settings.configure')
+  assert.deepEqual(configureCalls[0]!.policy, { auto: false })
+  assert.equal(configureCalls[0]!.owner, fiber1.ctx.fiber)
+  await ctxWithSettings.fiber.dispose()
+  assert.equal(disposedPolicy, true, '卸载插件时清理 settings policy')
+
+  // 2. 缺少 settings 与 webServer 时仍能激活
+  const ctxMinimal = new Context() as any
+  provideBaseServices(ctxMinimal)
+  await ctxMinimal.plugin({ inject: hostInject, apply: applyHost })
+  await ctxMinimal.fiber.dispose()
+
+  // 3. settings 缺少 configure 方法时不抛错，且异步 disposer 在卸载时被等待
+  const ctxNoConfigure = new Context() as any
+  provideBaseServices(ctxNoConfigure)
+  ctxNoConfigure.provide('settings', {})
+  await ctxNoConfigure.plugin({ inject: hostInject, apply: applyHost })
+  await ctxNoConfigure.fiber.dispose()
+
+  const ctxAsyncDispose = new Context() as any
+  let asyncDisposed = false
+  provideBaseServices(ctxAsyncDispose)
+  ctxAsyncDispose.provide('settings', {
+    configure() {
+      return async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        asyncDisposed = true
+      }
+    },
+  })
+  await ctxAsyncDispose.plugin({ inject: hostInject, apply: applyHost })
+  await ctxAsyncDispose.fiber.dispose()
+  assert.equal(asyncDisposed, true, '卸载插件时必须等待异步 policy disposer 完成')
+})
+
+test('真实 Cordis Context 中 configForms 延迟挂载、写入同步与卸载恢复', async () => {
+  const rootCtx = new Context() as any
+  rootCtx.provide('locale', { bind: () => (key: string) => key })
+  rootCtx.provide('slots', {
+    inject: () => () => {},
+    register: () => () => {},
   })
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
-  const addr = server.address() as any
-  const base = `http://127.0.0.1:${addr.port}`
+  const observedLocations: string[] = []
+  const observedTaskTree: boolean[] = []
+  const ctrl = setupSidebarEntry(rootCtx, {
+    renderPanel: () => createElement('div'),
+    ns: 'dsh-automation',
+    onLocationChange: (loc) => observedLocations.push(loc),
+    onTaskTreeSessionsChange: (enabled) => observedTaskTree.push(enabled),
+  })
 
-  try {
-    // 1. GET /sidebar-entry -> 200 放行，默认开启（enabled: true，平替接管官方入口）
-    const res1 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(res1.status, 200)
-    const d1 = await res1.json() as any
-    assert.strictEqual(d1.ok, true)
-    assert.strictEqual(d1.enabled, true)
+  // 未提供 configForms 时处于默认值但不可写
+  assert.equal(ctrl.getLocation(), 'both')
+  assert.equal(ctrl.isHideOfficialScheduleEnabled(), true)
+  assert.equal(ctrl.isTaskTreeSessionsEnabled(), false)
+  await assert.rejects(() => ctrl.setLocation('settings'), '未提供 configForms 时写操作应拒绝')
+  await assert.rejects(() => ctrl.setHideOfficialSchedule(false))
+  await assert.rejects(() => ctrl.setTaskTreeSessions(true))
 
-    // 3. POST /sidebar-entry 缺少 x-michengai-client
-    const res3 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled: true }),
-    })
-    assert.strictEqual(res3.status, 403)
+  // 延迟 provide configForms 后自动同步三项值
+  const mock = createMockConfigForm({
+    entryLocation: 'sidebar',
+    hideOfficialSchedule: false,
+    taskTreeSessions: true,
+  })
+  const disposeForms = rootCtx.provide('configForms', mock.forms)
+  await new Promise(resolve => setTimeout(resolve, 20))
 
-    // 5. POST /sidebar-entry 带有标记头但非 application/json (415)
-    const res5 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`, {
-      method: 'POST',
-      headers: { 'x-michengai-client': '1', 'content-type': 'text/plain' },
-      body: JSON.stringify({ enabled: true }),
-    })
-    assert.strictEqual(res5.status, 415)
+  assert.equal(ctrl.getLocation(), 'sidebar')
+  assert.equal(ctrl.isHideOfficialScheduleEnabled(), false)
+  assert.equal(ctrl.isTaskTreeSessionsEnabled(), true)
+  assert.deepEqual(observedLocations, ['sidebar'])
+  assert.deepEqual(observedTaskTree, [true])
 
-    // 6. POST /sidebar-entry 合法修改 -> 200
-    const res6 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`, {
-      method: 'POST',
-      headers: { 'x-michengai-client': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled: true }),
-    })
-    assert.strictEqual(res6.status, 200)
-    const d6 = await res6.json() as any
-    assert.strictEqual(d6.ok, true)
-    assert.strictEqual(d6.enabled, true)
+  // 写入通过 configForms.set 落盘
+  await ctrl.setLocation('settings')
+  await ctrl.setHideOfficialSchedule(true)
+  await ctrl.setTaskTreeSessions(false)
+  assert.deepEqual(mock.form.setCalls, [
+    { field: 'entryLocation', value: 'settings' },
+    { field: 'hideOfficialSchedule', value: true },
+    { field: 'taskTreeSessions', value: false },
+  ])
+  assert.equal(ctrl.getLocation(), 'settings')
+  assert.equal(ctrl.isHideOfficialScheduleEnabled(), true)
+  assert.equal(ctrl.isTaskTreeSessionsEnabled(), false)
 
-    // 7. 验证磁盘上的真实文件落盘
-    const diskSettings = JSON.parse(fs.readFileSync(path.join(tmpDir, 'settings.json'), 'utf8'))
-    assert.strictEqual(diskSettings.sidebarEntry, true)
+  // 卸载 configForms 后恢复不可写
+  disposeForms()
+  await new Promise(resolve => setTimeout(resolve, 20))
+  await assert.rejects(() => ctrl.setLocation('both'), '卸载 configForms 后写操作必须拒绝')
 
-    // 9.1 GET /official-schedule -> 200，默认开启（enabled: true）
-    const resOfficialGet = await fetch(`${base}/api/michengai/dsh-automation/official-schedule`)
-    assert.strictEqual(resOfficialGet.status, 200)
-    const dOfficialGet = await resOfficialGet.json() as any
-    assert.strictEqual(dOfficialGet.ok, true)
-    assert.strictEqual(dOfficialGet.enabled, true)
-
-    // 9.2 POST /official-schedule 修改为 false -> 200 且数据落盘
-    const resOfficialPost = await fetch(`${base}/api/michengai/dsh-automation/official-schedule`, {
-      method: 'POST',
-      headers: { 'x-michengai-client': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled: false }),
-    })
-    assert.strictEqual(resOfficialPost.status, 200)
-    const dOfficialPost = await resOfficialPost.json() as any
-    assert.strictEqual(dOfficialPost.ok, true)
-    assert.strictEqual(dOfficialPost.enabled, false)
-
-    const diskSettingsUpdated = JSON.parse(fs.readFileSync(path.join(tmpDir, 'settings.json'), 'utf8'))
-    assert.strictEqual(diskSettingsUpdated.hideOfficialSchedule, false)
-
-    // 9.3 GET /official-schedule 再次读取确认
-    const resOfficialGetAfter = await fetch(`${base}/api/michengai/dsh-automation/official-schedule`)
-    const dOfficialGetAfter = await resOfficialGetAfter.json() as any
-    assert.strictEqual(dOfficialGetAfter.enabled, false)
-
-    // 9.4 验证老用户升级防死区：若曾存 sidebarEntry=false 且无 hideOfficialSchedule，默认不隐藏官方入口
-    const legacyUserDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-legacy-user-'))
-    fs.writeFileSync(path.join(legacyUserDir, 'settings.json'), JSON.stringify({ sidebarEntry: false }), 'utf8')
-    const legacyManager = new SettingsManager({ ctx: fakeCtx, stateDir: legacyUserDir })
-    assert.strictEqual(legacyManager.getSidebarEntry(), false)
-    assert.strictEqual(legacyManager.getHideOfficialSchedule(), false, '老用户关闭侧栏时新键缺失默认跟随 sidebarEntry 保持 false，杜绝无入口死区')
-    fs.rmSync(legacyUserDir, { recursive: true, force: true })
-
-    // 10. connection.requestRejection = 401 拦截
-    rejectionCode = 401
-    const res10 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(res10.status, 401)
-    rejectionCode = undefined
-
-    // 10.1 新版宿主 connection.admit = { rejection: 401 } / { rejection: 403 } 拦截
-    connectionMode = 'admit'
-    rejectionCode = 401
-    const resAdmit401 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(resAdmit401.status, 401)
-    rejectionCode = 403
-    const resAdmit403 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(resAdmit403.status, 403)
-    rejectionCode = undefined
-    connectionMode = 'requestRejection'
-
-    // 10.2 当宿主反射限制导致 admit 抛出异常时，无 peer 下安全降级，不让异常逃逸为 400
-    connectionMode = 'error'
-    const resAdmitError = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(resAdmitError.status, 200, 'admit 抛错时应安全降级，绝不能逃逸导致 400')
-    connectionMode = 'requestRejection'
-
-    // 10.3 真实宿主 WebServer 传入 peer 时，已准入请求直接放行，跳过底层 connection 检查（强差分力）
-    // 验证无论处于 admit 模式还是 requestRejection 模式且设定 401 拒绝，有 peer 时均直接放行且不调用底层鉴权
-    connectionMode = 'admit'
-    rejectionCode = 401
-    admitCalls = 0
-    passPeer = true
-    const resPeerAdmitted = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(resPeerAdmitted.status, 200, '传入已准入 peer 时直接放行，底层 rejection=401 不被执行')
-    assert.strictEqual(admitCalls, 0, '传入 peer 时严禁触发 connection.admit')
-
-    connectionMode = 'requestRejection'
-    rejectionCode = 401
-    requestRejectionCalls = 0
-    const resPeerRejection = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`)
-    assert.strictEqual(resPeerRejection.status, 200, '传入已准入 peer 时直接放行，底层 requestRejection=401 不被执行')
-    assert.strictEqual(requestRejectionCalls, 0, '传入 peer 时严禁触发 connection.requestRejection')
-
-    passPeer = false
-    rejectionCode = undefined
-
-    // 11. 超大 body (70KB > 64KB) -> 413
-    const hugeBody = JSON.stringify({ enabled: true, pad: 'x'.repeat(70 * 1024) })
-    const res11 = await fetch(`${base}/api/michengai/dsh-automation/sidebar-entry`, {
-      method: 'POST',
-      headers: { 'x-michengai-client': '1', 'content-type': 'application/json' },
-      body: hugeBody,
-    })
-    assert.strictEqual(res11.status, 413)
-
-    // 11.1 GET /task-tree-sessions -> 200, 默认关闭 (enabled: false)
-    const resTaskTree1 = await fetch(`${base}/api/michengai/dsh-automation/task-tree-sessions`)
-    assert.strictEqual(resTaskTree1.status, 200)
-    const dTaskTree1 = await resTaskTree1.json() as any
-    assert.strictEqual(dTaskTree1.ok, true)
-    assert.strictEqual(dTaskTree1.enabled, false)
-
-    // 11.2 POST /task-tree-sessions 修改为 true -> 200
-    const resTaskTree2 = await fetch(`${base}/api/michengai/dsh-automation/task-tree-sessions`, {
-      method: 'POST',
-      headers: { 'x-michengai-client': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled: true }),
-    })
-    assert.strictEqual(resTaskTree2.status, 200)
-    const dTaskTree2 = await resTaskTree2.json() as any
-    assert.strictEqual(dTaskTree2.ok, true)
-    assert.strictEqual(dTaskTree2.enabled, true)
-
-    // 11.3 重新读取确认持久化
-    const resTaskTree3 = await fetch(`${base}/api/michengai/dsh-automation/task-tree-sessions`)
-    const dTaskTree3 = await resTaskTree3.json() as any
-    assert.strictEqual(dTaskTree3.enabled, true)
-
-    // 11.4 非法方法 PUT -> 405
-    const resTaskTree4 = await fetch(`${base}/api/michengai/dsh-automation/task-tree-sessions`, {
-      method: 'PUT',
-      headers: { 'x-michengai-client': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled: false }),
-    })
-    assert.strictEqual(resTaskTree4.status, 405)
-
-    // 11.5 非布尔值 body -> 400
-    const resTaskTree5 = await fetch(`${base}/api/michengai/dsh-automation/task-tree-sessions`, {
-      method: 'POST',
-      headers: { 'x-michengai-client': '1', 'content-type': 'application/json' },
-      body: JSON.stringify({ enabled: 'not-a-boolean' }),
-    })
-    assert.strictEqual(resTaskTree5.status, 400)
-  } finally {
-    server.close()
-    fs.rmSync(tmpDir, { recursive: true, force: true })
-  }
+  ctrl.destroy()
+  await rootCtx.fiber.dispose()
 })

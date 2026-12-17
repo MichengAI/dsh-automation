@@ -106,32 +106,30 @@ dsh --profile web --dump-config
 ```
 
 Redémarrez DSH Web et actualisez la page du navigateur (Ctrl+F5). Spécifiez une version fixe telle que `@0.1.5` au lieu de `@latest` si nécessaire.
-- **Déploiement derrière proxy inverse** : Prise en charge des préfixes de chemin (ex. `/app/dsh/`). Les API sont résolues relativement à `document.baseURI`.
 
 ## Configuration et commutateurs du plugin
 
-Accédez à :
+Les préférences sont gérées nativement par l'hôte dans le `cordis.patch.yml` du profil actif (sans fichier dédié ; lors d'une mise à niveau depuis une ancienne version, les options reviennent à leur valeur par défaut sans migration automatique). Accédez à :
 > **Barre latérale → Plugins → Détails de `@michengai/dsh-automation`** (emplacement `plugins.bundle.config` de l'hôte).
 
-Deux commutateurs natifs et un sélecteur d'emplacement sont mis à disposition :
+Un sélecteur d'emplacement et deux commutateurs natifs sont mis à disposition :
 
-### 1. Entrée dans la barre latérale (`sidebarEntry`)
-- **Par défaut** : Activé (`true`) / Prise en charge fluide dès l'installation
-- **Description** : Affiche une icône dédiée **Tâches planifiées** dans la barre d'activité principale.
+### 1. Emplacement de l'accès (`entryLocation`)
+- **Par défaut** : Les deux (`both` ; choix : `both` / `sidebar` / `settings`)
+- **Description** : Contrôle l'affichage de l'accès dans la barre latérale, les paramètres ou les deux.
 - **Effet** :
-  - **Vue centrée de 960px** : Ouvre le centre de gestion dans un conteneur large de 960px, évitant le défilement étroit dans les fenêtres modales.
-  - **Désenregistrement propre** : Désactiver le commutateur libère l'emplacement proprement et repositionne l'affichage si le panneau était ouvert.
-  - **Synchronisation en direct** : Le dialogue standard des paramètres et les onglets du rail restent pleinement synchronisés.
+  - **Vue centrée de 960px** : Avec `both` ou `sidebar`, ouvre le centre de gestion dans un conteneur large de 960px.
+  - **Désenregistrement propre** : Passer à `settings` libère l'emplacement latéral et repositionne la vue active si nécessaire.
+  - **Synchronisation en direct** : Les panneaux actifs et les onglets du rail restent synchronisés.
 
 ### 2. Masquer l'entrée d'automatisation officielle (`hideOfficialSchedule`)
-- **Par défaut** : Activé (`true`, coordonné avec l'entrée de la barre latérale)
+- **Par défaut** : Activé (`true`)
 - **Description** : Masque l'entrée « Tâches d'automatisation » (`ui-schedule`) intégrée de l'hôte pour éviter les doublons.
 - **Effet** :
-  - **Remplacement transparent** : L'entrée officielle est masquée par défaut pour ne laisser place qu'à celle du plugin.
+  - **Remplacement transparent** : L'entrée officielle est masquée par défaut.
   - **Réinitialisation intelligente du panneau** : Si le volet principal affichait l'ancien panneau d'automatisation, il revient automatiquement au chat par défaut.
-  - **Cache persistant sans scintillement** : La mémoire locale du client empêche tout clignotement d'icône, même sur réseau lent.
+  - **Persistance gérée par l'hôte** : Synchronisée via `configForms` ; si vous choisissez `settings` et souhaitez afficher l'entrée officielle, désactivez ce commutateur.
   - **Restauration immédiate** : La désactivation ou la désinstallation restaure l'entrée native sans délai.
-  - **Sécurité des mises à niveau** : Pour un utilisateur ayant désactivé `sidebarEntry`, l'entrée officielle reste visible pour éviter toute barre vide.
 
 ### 3. Afficher les sessions planifiées dans l'arborescence des tâches (`taskTreeSessions`)
 - **Par défaut** : Désactivé (`false`, masque les sessions planifiées dans l'arborescence)
@@ -146,10 +144,12 @@ Deux commutateurs natifs et un sélecteur d'emplacement sont mis à disposition 
 - id: dsh-automation
   name: '@michengai/dsh-automation'
   config:
-    stateDir: D:/Data/dsh-automation   # Facultatif : dossier de stockage des configurations
     runTimeoutMinutes: 60              # Facultatif : délai d'expiration en minutes (défaut : 60, max : 1440)
     misfireGraceMinutes: 15            # Facultatif : tolérance pour les lancements manqués en minutes (défaut : 15)
     historyLimit: 200                  # Facultatif : nombre d'enregistrements d'historique conservés (défaut : 200)
+    entryLocation: both                # Facultatif : both / sidebar / settings (défaut : both)
+    hideOfficialSchedule: true         # Facultatif : masquer l'entrée officielle (défaut : true)
+    taskTreeSessions: false            # Facultatif : afficher les sessions dans l'arborescence (défaut : false)
 ```
 
 ## Mise à jour

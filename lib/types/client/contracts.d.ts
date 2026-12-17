@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
+import type { ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client';
 import type { AutomationLocaleKey } from './locales.js';
 import type { LocalizedText } from './protocol.js';
 import type { AutomationRuntime } from './runtime.js';
@@ -41,9 +42,12 @@ export interface SlotRegisterOptions {
 export interface ClientContext {
     effect(factory: () => void | (() => void), label?: string): void;
     get?(name: string): unknown;
+    inject?(dependencies: readonly string[], callback: (scoped: Record<string, unknown>) => (() => void) | void): unknown;
+    on?(event: string, listener: (...args: unknown[]) => void): () => void;
     reflect?: {
         get?(name: string): unknown;
     };
+    configForms?: ConfigForms;
     connection: {
         readonly rpc: ClientRpc;
     };

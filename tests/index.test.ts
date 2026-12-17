@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import test from 'node:test'
 import type { Context } from '@deepseek-ai/cordis'
 import {
@@ -123,12 +120,10 @@ async function setupApplyHarness(
   },
 ) {
   const ctx = new CordisContext()
-  const stateDir = mkdtempSync(join(tmpdir(), 'dsh-automation-index-'))
   const toolsByAgent = new Map<string, string[]>()
   const promptSections: Array<{ name: string; order: number; text: unknown }> = []
   t.after(async () => {
     await ctx.fiber.dispose()
-    rmSync(stateDir, { recursive: true, force: true })
   })
   const tables = new Map([
     ['definitions', memoryTable()],
@@ -197,7 +192,6 @@ async function setupApplyHarness(
   })
   ctx.provide('connection', { rpc: { handle: () => async () => {} } })
   ctx.provide('llm', {})
-  ctx.provide('webServer', { register: () => () => {} })
   if (options.subagentsService !== undefined) {
     ctx.provide('subagents', options.subagentsService(ctx))
   }
@@ -207,7 +201,6 @@ async function setupApplyHarness(
       runTimeoutMinutes: 60,
       misfireGraceMinutes: 15,
       historyLimit: 200,
-      stateDir,
     }),
   })
   return { ctx, toolsByAgent, promptSections }
@@ -215,6 +208,7 @@ async function setupApplyHarness(
 
 test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注册管理工具并保留可选 subagents 兜底', async (t) => {
   assert.equal(inject.includes('subagents'), false, 'subagents 不得写入必需 inject')
+  assert.equal(inject.includes('webServer'), false, '移除自建设置路由后不得再注入 webServer')
   const live = new Map<string, any>()
   let createdRoot!: ReturnType<typeof makeFakeAgent>
   let createdSubOrigin!: ReturnType<typeof makeFakeAgent>
