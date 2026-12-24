@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.2] - 2026-12-24
+
+### Host Compatibility
+
+- **Compatible with DeepSeek Harness `0.4.0-alpha.1` and `0.3.0-rc.5`**: scheduled tasks now work seamlessly across DeepSeek Harness `0.2.2-rc.1` through `0.4.x` (`<0.5.0-0`), including the updated workspace directory model and newer React runtime in `0.4.0-alpha.1`.
+- **Safer session attachment and tool-prompt behavior on `0.4.0-alpha.1`**: tasks refuse to run or attach sessions when the target workspace directory is missing or has changed, and unavailable scheduled-task prompt instructions stay hidden when tools are restricted.
+- **English package description**: updated the npm package description to English for clearer discovery across registries.
+
 ## [1.2.1] - 2026-12-17
 
 ### Host Compatibility
