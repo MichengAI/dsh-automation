@@ -8,6 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { load } from 'js-yaml'
 import { applyEntryPatches } from '@deepseek-ai/cordis-plugin-include'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
+import { inject as automationInject } from '../src/index.ts'
 import { registerAutomationRpc } from '../src/rpc.ts'
 
 const require = createRequire(import.meta.resolve('@deepseek-ai/cordis-plugin-include'))
@@ -34,8 +35,9 @@ test(`${version} 真实 Loader 保留可信地址表达式并按消费者生命�
       return Connection.apply(owner, config)
     },
   }
+  assert.ok(automationInject.includes('webServer'), 'registerAutomationRpc 依赖 connection.rpc.handle() 注册路由，必须声明 webServer 注入')
   ctx.loader.builtins.consumer = {
-    inject: ['connection', 'webServer'],
+    inject: automationInject.filter(service => service === 'connection' || service === 'webServer'),
     apply(owner) { registerAutomationRpc(owner, {}) },
   }
   class MemoryTree extends EntryTree {

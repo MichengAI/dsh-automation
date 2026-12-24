@@ -200,6 +200,7 @@ async function setupApplyHarness(
     set() {},
   })
   ctx.provide('connection', { rpc: { handle: () => async () => {} } })
+  ctx.provide('webServer', { register: () => () => {} })
   ctx.provide('llm', {})
   if (options.subagentsService !== undefined) {
     ctx.provide('subagents', options.subagentsService(ctx))
@@ -217,7 +218,7 @@ async function setupApplyHarness(
 
 test('0.2.2-rc.2 缺失 ctx.agents.roots() 时仍能启动，仅向根会话注册管理工具并保留可选 subagents 兜底', async (t) => {
   assert.equal(inject.includes('subagents'), false, 'subagents 不得写入必需 inject')
-  assert.equal(inject.includes('webServer'), false, '移除自建设置路由后不得再注入 webServer')
+  assert.equal(inject.includes('webServer'), true, 'registerAutomationRpc 依赖 connection.rpc.handle() 注册路由，必须声明 webServer 注入')
   const live = new Map<string, any>()
   let createdRoot!: ReturnType<typeof makeFakeAgent>
   let createdSubOrigin!: ReturnType<typeof makeFakeAgent>

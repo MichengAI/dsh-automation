@@ -158,7 +158,7 @@ test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动�
   await ctx.plugin({ ...Connection, inject });
   let remove;
   await ctx.plugin({
-    inject: ["connection", "webServer"],
+    inject: automationInject.filter(service => service === "connection" || service === "webServer"),
     apply(owner) {
       remove = registerAutomationRpc(owner, {});
     },
@@ -364,6 +364,9 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
   ctx.provide("connection", {
     rpc: { handle: () => async () => {} },
   });
+  ctx.provide("webServer", {
+    register: () => () => {},
+  });
 
   const legacyRoots = typeof ctx.agents.roots === "function";
   const createChild = async (sessionId, rootAgent) => ctx.agents.create(
@@ -510,7 +513,7 @@ test(`${hostVersion} 真实 AgentRegistry 下 apply 正常启动并仅向根会�
 });
 
 test(`${hostVersion} 原生 Config volatile 设置字段与 settings.configure 策略兼容性`, async (t) => {
-  assert.equal(automationInject.includes("webServer"), false, "宿主页签设置已交由原生设置托管，不应再声明 webServer 依赖");
+  assert.ok(automationInject.includes("webServer"), "registerAutomationRpc 依赖 connection.rpc.handle() 注册路由，必须声明 webServer 注入");
   assert.equal(HostConfig.dict.entryLocation?.meta?.volatile, true, "entryLocation 必须声明为 volatile");
   assert.equal(HostConfig.dict.hideOfficialSchedule?.meta?.volatile, true, "hideOfficialSchedule 必须声明为 volatile");
   assert.equal(HostConfig.dict.taskTreeSessions?.meta?.volatile, true, "taskTreeSessions 必须声明为 volatile");
@@ -568,6 +571,7 @@ test(`${hostVersion} 原生 Config volatile 设置字段与 settings.configure �
   ctx.provide("permissionPresets", { names: ["read-only"], defaultPreset: "read-only", optionOf: (v) => ({ value: v }), set() {} });
   ctx.provide("tools", { register: () => () => {} });
   ctx.provide("connection", { rpc: { handle: () => async () => {} } });
+  ctx.provide("webServer", { register: () => () => {} });
   ctx.provide("llm", {});
 
   const fiber = ctx.plugin({ Config: HostConfig, inject: automationInject, apply: applyAutomation }, {

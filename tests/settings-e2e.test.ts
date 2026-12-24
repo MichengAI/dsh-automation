@@ -117,8 +117,8 @@ test('plugin-settings 纯契约常量与归一化回退', () => {
   })
 })
 
-test('宿主 apply 注册 settings auto:false 策略，且在缺少 settings/webServer 时仍可启动', async () => {
-  assert.equal(hostInject.includes('webServer'), false, 'host inject 不得包含 webServer')
+test('宿主 apply 注册 settings auto:false 策略，且在缺少 settings 时仍可启动', async () => {
+  assert.equal(hostInject.includes('webServer'), true, 'registerAutomationRpc 依赖 connection.rpc.handle() 注册路由，必须声明 webServer 注入')
   assert.ok(HostConfig, '必须导出 Config schema')
 
   const makeTable = () => ({
@@ -142,6 +142,7 @@ test('宿主 apply 注册 settings auto:false 策略，且在缺少 settings/web
     ctx.provide('permissionPresets', { names: ['read-only'], defaultPreset: 'read-only', optionOf: (v: string) => ({ value: v }), set() {} })
     ctx.provide('tools', { register: () => () => {} })
     ctx.provide('connection', { rpc: { handle: () => async () => {} } })
+    ctx.provide('webServer', { register: () => () => {} })
     ctx.provide('llm', {})
   }
 
@@ -164,7 +165,7 @@ test('宿主 apply 注册 settings auto:false 策略，且在缺少 settings/web
   await ctxWithSettings.fiber.dispose()
   assert.equal(disposedPolicy, true, '卸载插件时清理 settings policy')
 
-  // 2. 缺少 settings 与 webServer 时仍能激活
+  // 2. 缺少 settings 时仍能激活
   const ctxMinimal = new Context() as any
   provideBaseServices(ctxMinimal)
   await ctxMinimal.plugin({ inject: hostInject, apply: applyHost })

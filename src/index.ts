@@ -18,7 +18,9 @@ import {
 export const name = 'dsh-automation'
 export const inject = [
   'storageDomain', 'agents', 'sessions', 'workspaceRegistry', 'agentDefaultModel',
-  'agentPresets', 'permissionPresets', 'tools', 'connection', 'llm',
+  // registerAutomationRpc 通过 connection.rpc.handle() 注册路由：
+  // 0.2.2-rc.x 会直接读取 owner.webServer（缺注入必抛），0.3.x/0.4.x 同样要求 webServer 就绪。
+  'agentPresets', 'permissionPresets', 'tools', 'connection', 'llm', 'webServer',
 ]
 
 export type VolatileConfigValue<T> = T | { get(): T }
