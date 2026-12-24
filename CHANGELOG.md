@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.3] - 2026-12-24
+
+### Bug Fixes
+
+- **Fixed startup failure on DeepSeek Harness `0.2.2` (#36)**: resolved an issue introduced in `1.2.0` where the plugin failed to activate and scheduled tasks stopped running on DeepSeek Harness `0.2.2-rc.1`, `0.2.2-rc.5`, and other `0.2.2` releases. Upgrading restores normal startup on `0.2.2` and also prevents startup-order failures on `0.3.x` / `0.4.x`. Existing tasks and settings require no migration.
+
 ## [1.2.2] - 2026-12-24
 
 ### Host Compatibility
