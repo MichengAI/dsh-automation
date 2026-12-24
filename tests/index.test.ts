@@ -114,6 +114,7 @@ async function setupApplyHarness(
     readonly subagentsService?: (ctx: InstanceType<typeof CordisContext>) => Record<string, unknown>
     readonly toolsExtras?: {
       readonly get?: (name: string, scope?: unknown, toolSet?: unknown) => unknown
+      readonly getRegistration?: (name: string, scope?: unknown) => unknown
       readonly registered?: (name: string, scope?: unknown) => unknown
     }
     readonly onSection?: (section: { name: string; order: number; text: unknown }) => void
@@ -148,6 +149,14 @@ async function setupApplyHarness(
     Object.defineProperty(FakeToolsService.prototype, 'get', {
       value(...args: unknown[]) {
         return (options.toolsExtras!.get as (...innerArgs: unknown[]) => unknown)(...args)
+      },
+      configurable: true,
+    })
+  }
+  if (options.toolsExtras?.getRegistration !== undefined) {
+    Object.defineProperty(FakeToolsService.prototype, 'getRegistration', {
+      value(name: string, scope?: unknown) {
+        return options.toolsExtras!.getRegistration!(name, scope)
       },
       configurable: true,
     })
@@ -601,4 +610,50 @@ test('systemPrompt.section 按 toolSet 是否定义切换 tools.get 参数并在
   throwOnToolsLookup = true
   assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), '')
   assert.ok(warnings.some(line => line.includes('failed to read tools service')))
+})
+
+test('systemPrompt.section 在 0.4.0 下优先使用 tools.getRegistration，抛错时 fail-closed 不回退 registered', async (t: test.TestContext) => {
+  let rootAgent!: ReturnType<typeof makeFakeAgent>
+  let subAgent!: ReturnType<typeof makeFakeAgent>
+  let getRegistrationCalls = 0
+  let registeredCalls = 0
+  let throwGetRegistration = false
+  const { promptSections } = await setupApplyHarness(t, {
+    agentsService(rootCtx, toolsMap) {
+      rootAgent = makeFakeAgent(rootCtx, 'v4-root', toolsMap)
+      subAgent = makeFakeAgent(rootCtx, 'v4-sub', toolsMap, { origin: 'subagent', delegationDepth: 1 })
+      return {
+        get: (id: string) => (id === rootAgent.agent.id ? rootAgent.agent : id === subAgent.agent.id ? subAgent.agent : undefined),
+        list: () => [rootAgent.agent, subAgent.agent],
+      }
+    },
+    toolsExtras: {
+      get: (name: string) => (name === 'run_code' ? { name: 'run_code' } : undefined),
+      getRegistration(name: string, scope?: any) {
+        getRegistrationCalls += 1
+        if (throwGetRegistration) throw new Error('boom-getRegistration')
+        const scopeId = scope?.id ?? scope
+        return scopeId === rootAgent.agent.id && name === 'automation_create'
+          ? { name: 'automation_create' }
+          : undefined
+      },
+      registered() {
+        registeredCalls += 1
+        return { name: 'automation_create' }
+      },
+    },
+    onSection: () => {},
+  })
+
+  assert.equal(promptSections.length, 1)
+  const section = promptSections[0]!
+
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), AUTOMATION_PROMPT_TEXT)
+  assert.equal(renderCapturedSection(section, { scope: subAgent.agent }), '')
+  assert.equal(getRegistrationCalls, 2)
+  assert.equal(registeredCalls, 0)
+
+  throwGetRegistration = true
+  assert.equal(renderCapturedSection(section, { scope: rootAgent.agent }), '')
+  assert.equal(registeredCalls, 0)
 })

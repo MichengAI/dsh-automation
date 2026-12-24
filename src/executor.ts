@@ -11,6 +11,7 @@ import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { automationSessionTitle } from './run-title.ts'
 import type { PermissionPresetService } from './permission-presets.ts'
 import { AUTOMATION_SESSION_PREFIX, type AutomationDefinition, type AutomationRun } from './types.ts'
+import { isWorkspaceDirectoryAvailable, resolveWorkspacePath } from './workspace-compat.ts'
 
 interface TextBlock { readonly type: string; readonly text?: string }
 interface SetupAgent { readonly session: unknown }
@@ -203,7 +204,19 @@ export async function executeAutomationRun(
   if (workspace === undefined) {
     return { status: 'failed', error: { code: 'workspace_not_found', message: '目标工作区已不存在。' } }
   }
-  if (await workspace.status() !== 'ok' || workspace.path !== target.cwd) {
+  const workspacePath = resolveWorkspacePath(ctx.workspaceRegistry, workspace, {
+    onError: (error) => {
+      ctx.logger?.warn?.(`dsh-automation: failed to resolve workspace directory: ${error instanceof Error ? error.message : String(error)}`)
+    },
+  })
+  const workspaceAvailable = workspacePath !== undefined
+    && workspacePath === target.cwd
+    && await isWorkspaceDirectoryAvailable(ctx.workspaceRegistry, workspace, workspacePath, {
+      onError: (error) => {
+        ctx.logger?.warn?.(`dsh-automation: failed to check workspace directory availability: ${error instanceof Error ? error.message : String(error)}`)
+      },
+    })
+  if (!workspaceAvailable) {
     return { status: 'failed', error: { code: 'workspace_unavailable', message: '目标工作区目录不可用或已变更。' } }
   }
 

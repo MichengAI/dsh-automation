@@ -93,7 +93,7 @@ async function ensureToolRuntimeReady(ctx) {
   }
 }
 
-const hostVersion = process.env.DSH_TEST_VERSION ?? "0.3.0-rc.4";
+const hostVersion = process.env.DSH_TEST_VERSION ?? "0.4.0-alpha.1";
 const sessionHeaderVersion = 4;
 
 test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动化 RPC`, async (t) => {
@@ -210,15 +210,31 @@ test(`${hostVersion} 真实 AgentLoop 执行自动化、保留权限日志并释
   ctx.llm.registerAdapter(["compat"], adapter);
   const cwd = process.cwd();
   const attached = [];
-  ctx.provide("workspaceRegistry", {
-    get: () => ({
-      path: cwd,
-      status: async () => "ok",
-      attachSession: async (id) => {
-        attached.push(id);
-      },
-    }),
-  });
+  const isV4Workspace = /^0\.(?:[4-9]|\d{2,})\./.test(hostVersion);
+  ctx.provide("workspaceRegistry", isV4Workspace
+    ? {
+        environments: {
+          mainDirectory: (envId) => (envId === "env-compat" ? cwd : undefined),
+          unavailable: async () => [],
+        },
+        get: () => ({
+          id: "compat-workspace",
+          title: "compat",
+          defaultEnvironmentId: "env-compat",
+          attachSession: async (id) => {
+            attached.push(id);
+          },
+        }),
+      }
+    : {
+        get: () => ({
+          path: cwd,
+          status: async () => "ok",
+          attachSession: async (id) => {
+            attached.push(id);
+          },
+        }),
+      });
   ctx.provide("agentDefaultModel", {
     currentSelection: () => ({ provider: "compat", model: "fixed" }),
   });

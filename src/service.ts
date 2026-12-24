@@ -34,6 +34,11 @@ import {
   type AgentPresetOption,
 } from "./agent-presets.ts";
 import {
+  isWorkspaceDirectoryAvailable,
+  resolveWorkspacePath,
+  workspaceDisplayName,
+} from "./workspace-compat.ts";
+import {
   AUTOMATION_SESSION_PREFIX,
   type AutomationDefinition,
   type AutomationRun,
@@ -442,7 +447,7 @@ export class AutomationService {
             : {
                 id: scoped.workspace.id,
                 title: scoped.workspace.title ?? scoped.workspace.id,
-                path: scoped.workspace.path,
+                path: scoped.workspacePath,
               },
         workspaces: options.workspaces,
         models: options.models,
@@ -579,7 +584,9 @@ export class AutomationService {
           const { workspace } = await this.resolveScope(scope);
           if (target.id !== workspace.id && scope.crossWorkspace !== true) {
             const targetWs = (this.ctx.workspaceRegistry as any)?.get?.(WorkspaceId(target.id));
-            const targetName = targetWs?.title ?? targetWs?.path ?? target.id;
+            const targetName = workspaceDisplayName(this.ctx.workspaceRegistry, targetWs, target.id, {
+              onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+            });
             throw new AutomationRequestError(
               `将自动化迁移到其他工作区「${targetName}」（ID: ${target.id}）需要显式确认。请设置 cross_workspace: true，或切换到目标工作区会话执行。`,
             );
@@ -690,7 +697,9 @@ export class AutomationService {
         const { workspace } = await this.resolveScope(scope);
         if (run.targetSnapshot.workspaceId !== workspace.id && scope.crossWorkspace !== true) {
           const targetWs = (this.ctx.workspaceRegistry as any)?.get?.(WorkspaceId(run.targetSnapshot.workspaceId));
-          const targetName = targetWs?.title ?? targetWs?.path ?? run.targetSnapshot.workspaceId;
+          const targetName = workspaceDisplayName(this.ctx.workspaceRegistry, targetWs, run.targetSnapshot.workspaceId, {
+            onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+          });
           throw new AutomationRequestError(
             `该运行记录属于工作区「${targetName}」（ID: ${run.targetSnapshot.workspaceId}）。跨工作区操作请显式确认设置 cross_workspace: true，或切换到目标工作区会话执行。`,
           );
@@ -803,7 +812,9 @@ export class AutomationService {
     const title = trimmed.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || trimmed;
     const created = await registry.create(trimmed, title);
     const id = created?.id === undefined ? "" : String(created.id);
-    const createdPath = typeof created?.path === "string" && created.path.trim() !== "" ? created.path : trimmed;
+    const createdPath = resolveWorkspacePath(registry, created, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve created workspace directory: ${asMessage(error)}`),
+    }) ?? trimmed;
     if (id === "") throw new AutomationRequestError("添加工作区失败。");
     return { id, path: createdPath };
   }
@@ -819,6 +830,21 @@ export class AutomationService {
       WorkspaceId(run.targetSnapshot.workspaceId),
     );
     if (workspace === undefined) return;
+    const workspacePath = resolveWorkspacePath(this.ctx.workspaceRegistry, workspace, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory during adoptSession: ${asMessage(error)}`),
+    });
+    // 0.4.0-alpha.1 起 attachSession 不再校验会话 cwd，异常或变更目录必须拒绝静默误挂载。
+    if (workspacePath === undefined || workspacePath !== run.targetSnapshot.cwd) return;
+    const session = this.ctx.sessions?.get?.(SessionId(id));
+    if (session !== undefined) {
+      const sessionCwd =
+        session.header?.cwd ??
+        session.meta?.cwd ??
+        (session as any).cwd;
+      if (typeof sessionCwd === "string" && sessionCwd.trim() !== "" && sessionCwd !== workspacePath) {
+        return;
+      }
+    }
     await workspace.attachSession(SessionId(id));
   }
 
@@ -835,10 +861,15 @@ export class AutomationService {
       entries?: () => Iterable<[string, any]>;
     };
 
+    const onError = (error: unknown) => {
+      this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`);
+    };
+
     // 1. 尝试直接按 ID 查（精确且唯一）
     const byId = registry.get?.(WorkspaceId(trimmed));
-    if (byId && byId.id && byId.path) {
-      return { id: String(byId.id), path: String(byId.path), title: byId.title ? String(byId.title) : undefined };
+    const byIdPath = byId ? resolveWorkspacePath(registry, byId, { onError }) : undefined;
+    if (byId && byId.id && byIdPath !== undefined) {
+      return { id: String(byId.id), path: byIdPath, title: byId.title ? String(byId.title) : undefined };
     }
 
     // 2. 仅当选择器具备路径特征时尝试 resolveByPath，且捕获宿主 TypeError (非全限定) 和 ENOENT
@@ -846,8 +877,9 @@ export class AutomationService {
     if (isLikelyPath && typeof registry.resolveByPath === 'function') {
       try {
         const byPath = await registry.resolveByPath(trimmed);
-        if (byPath && byPath.id && byPath.path) {
-          return { id: String(byPath.id), path: String(byPath.path), title: byPath.title ? String(byPath.title) : undefined };
+        const byPathDir = byPath ? resolveWorkspacePath(registry, byPath, { onError }) : undefined;
+        if (byPath && byPath.id && byPathDir !== undefined) {
+          return { id: String(byPath.id), path: byPathDir, title: byPath.title ? String(byPath.title) : undefined };
         }
       } catch {
         // 忽略非全限定路径或目录不存在抛出的异常，继续尝试注册表枚举匹配
@@ -868,7 +900,7 @@ export class AutomationService {
       .map((item) => ({
         id: String(item.id ?? item.workspaceId ?? ''),
         title: String(item.title ?? item.name ?? ''),
-        path: String(item.path ?? item.cwd ?? ''),
+        path: resolveWorkspacePath(registry, item, { allowCwdFallback: true, onError }) ?? '',
       }))
       .filter((item) => item.id !== '' && item.path !== '');
 
@@ -970,11 +1002,17 @@ export class AutomationService {
           : [...registry.values()]
         : [...registry.list()];
     const workspaces = raw
-      .map((item) => ({
-        id: String(item.id ?? item.workspaceId ?? ""),
-        title: String(item.title ?? item.name ?? item.id ?? item.path ?? ""),
-        path: String(item.path ?? item.cwd ?? ""),
-      }))
+      .map((item) => {
+        const resolvedPath = resolveWorkspacePath(registry, item, {
+          allowCwdFallback: true,
+          onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+        }) ?? "";
+        return {
+          id: String(item.id ?? item.workspaceId ?? ""),
+          title: String(item.title ?? item.name ?? item.id ?? (resolvedPath || "")),
+          path: resolvedPath,
+        };
+      })
       .filter((item) => item.id !== "" && item.path !== "");
     const now = Date.now();
     let catalog = this.optionCatalogCache;
@@ -1054,7 +1092,7 @@ export class AutomationService {
     } else {
       const resolved = await this.resolveScope(scope);
       workspaceId = resolved.workspace.id;
-      cwd = resolved.workspace.path;
+      cwd = resolved.workspacePath;
       agentPreset =
         this.ctx.agentPresets?.composedPreset(resolved.agent.ctx) ??
         resolved.agent.session.header.agentPreset ??
@@ -1087,7 +1125,9 @@ export class AutomationService {
       }
       if (workspaceId !== currentWsId && scope.crossWorkspace !== true) {
         const targetWs = (this.ctx.workspaceRegistry as any)?.get?.(WorkspaceId(workspaceId));
-        const targetName = targetWs?.title ?? targetWs?.path ?? workspaceId;
+        const targetName = workspaceDisplayName(this.ctx.workspaceRegistry, targetWs, workspaceId, {
+          onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+        });
         throw new AutomationRequestError(
           `将自动化创建到其他工作区「${targetName}」（ID: ${workspaceId}）需要显式确认。请设置 cross_workspace: true，或切换到目标工作区会话执行。`,
         );
@@ -1111,12 +1151,17 @@ export class AutomationService {
       throw new AutomationRequestError(
         "来源 Session 目录尚未注册为 DSH 工作区。",
       );
+    const workspacePath = resolveWorkspacePath(this.ctx.workspaceRegistry, workspace, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+    });
+    if (workspacePath === undefined)
+      throw new AutomationRequestError("无法读取来源工作区目录。");
     if (this.ctx.agents.get(SessionId(scope.sessionId)) !== agent) {
       throw new AutomationRequestError(
         "自动化界面或工具需要一个存活的来源 Session。",
       );
     }
-    return { agent, workspace };
+    return { agent, workspace, workspacePath };
   }
 
   private async ownedDefinition(
@@ -1130,7 +1175,9 @@ export class AutomationService {
       const { workspace } = await this.resolveScope(scope);
       if (definition.workspaceId !== workspace.id && scope.crossWorkspace !== true) {
         const targetWs = (this.ctx.workspaceRegistry as any)?.get?.(WorkspaceId(definition.workspaceId));
-        const targetName = targetWs?.title ?? targetWs?.path ?? definition.workspaceId;
+        const targetName = workspaceDisplayName(this.ctx.workspaceRegistry, targetWs, definition.workspaceId, {
+          onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+        });
         throw new AutomationRequestError(
           `该自动化属于工作区「${targetName}」（ID: ${definition.workspaceId}）。跨工作区操作请显式确认设置 cross_workspace: true，或切换到目标工作区会话执行。`,
         );
@@ -1309,14 +1356,15 @@ export class AutomationService {
     if (registry?.archivedSessionIds?.includes(trimmed)) return undefined;
     const ws = registry?.get?.(WorkspaceId(workspaceId));
     if (ws === undefined) return undefined;
-    if (typeof ws.status === "function") {
-      try {
-        if ((await ws.status()) !== "ok") return undefined;
-      } catch {
-        return undefined;
-      }
+    const wsPath = resolveWorkspacePath(registry, ws, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+    });
+    if (wsPath === undefined || wsPath !== expectedCwd) {
+      return undefined;
     }
-    if (typeof ws.path === "string" && ws.path !== expectedCwd) {
+    if (!(await isWorkspaceDirectoryAvailable(registry, ws, wsPath, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to check workspace availability: ${asMessage(error)}`),
+    }))) {
       return undefined;
     }
 
@@ -1334,7 +1382,7 @@ export class AutomationService {
       if (
         sessionCwd !== undefined &&
         sessionCwd !== expectedCwd &&
-        sessionCwd !== ws.path
+        sessionCwd !== wsPath
       ) {
         return undefined;
       }
@@ -1366,7 +1414,7 @@ export class AutomationService {
           if (
             sessionCwd !== undefined &&
             sessionCwd !== expectedCwd &&
-            sessionCwd !== ws.path
+            sessionCwd !== wsPath
           ) {
             return undefined;
           }
@@ -1415,14 +1463,15 @@ export class AutomationService {
     if (registry?.archivedSessionIds?.includes(trimmed)) return false;
     const ws = registry?.get?.(WorkspaceId(workspaceId));
     if (ws === undefined) return false;
-    if (typeof ws.status === "function") {
-      try {
-        if ((await ws.status()) !== "ok") return false;
-      } catch {
-        return false;
-      }
+    const wsPath = resolveWorkspacePath(registry, ws, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to resolve workspace directory: ${asMessage(error)}`),
+    });
+    if (wsPath === undefined || wsPath !== expectedCwd) {
+      return false;
     }
-    if (typeof ws.path === "string" && ws.path !== expectedCwd) {
+    if (!(await isWorkspaceDirectoryAvailable(registry, ws, wsPath, {
+      onError: error => this.ctx.logger.warn(`dsh-automation: failed to check workspace availability: ${asMessage(error)}`),
+    }))) {
       return false;
     }
 
@@ -1444,7 +1493,7 @@ export class AutomationService {
       if (
         sessionCwd !== undefined &&
         sessionCwd !== expectedCwd &&
-        sessionCwd !== ws.path
+        sessionCwd !== wsPath
       ) {
         return false;
       }

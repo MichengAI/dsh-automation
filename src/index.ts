@@ -100,6 +100,7 @@ export interface PromptAssembleContext {
 
 interface ToolsLookupService {
   get?(name: string, scope?: unknown, toolSet?: unknown): unknown
+  getRegistration?(name: string, scope?: unknown): unknown
   registered?(name: string, scope?: unknown): unknown
 }
 
@@ -109,12 +110,18 @@ function isRegistryUnavailableError(error: unknown): boolean {
   return record.name === 'ToolRegistryUnavailableError' || record.code === 'TOOL_REGISTRY_UNAVAILABLE'
 }
 
-// tools.registered 是 0.3.0 rc 系列唯一的 PTC 注册探测手段（宿主 TS 标记为 private，编译后在原型上可调用）；
-// 若未来宿主移除或改为真私有字段，故意 fail-closed 返回 false 避免误注自动化指令。
+// 0.4.0-alpha.1 起宿主移除 private tools.registered 并提供公开 tools.getRegistration；
+// 优先使用 getRegistration，缺失时回退 0.3.0 rc 的 registered。任一方法抛错均 fail-closed 返回 false，
+// 避免 getRegistration 抛错后越权二次回退。
 function hasRegisteredAutomationTool(ctx: Context, tools: ToolsLookupService, scope: unknown): boolean {
-  if (typeof tools.registered !== 'function') return false
+  const lookup = typeof tools.getRegistration === 'function'
+    ? tools.getRegistration
+    : typeof tools.registered === 'function'
+      ? tools.registered
+      : undefined
+  if (lookup === undefined) return false
   try {
-    return tools.registered(AUTOMATION_VISIBILITY_TOOL, scope) !== undefined
+    return lookup.call(tools, AUTOMATION_VISIBILITY_TOOL, scope) !== undefined
   } catch (error: unknown) {
     ctx.logger?.warn?.(`dsh-automation: failed to inspect registered tools for prompt visibility: ${String(error)}`)
     return false
@@ -148,7 +155,7 @@ export function isAutomationPromptVisible(ctx: Context, assembleContext?: Prompt
 
   const scope = assembleContext?.scope ?? assembleContext?.agent
   const hasGet = typeof tools?.get === 'function'
-  const hasRegistered = typeof tools?.registered === 'function'
+  const hasRegistered = typeof tools?.getRegistration === 'function' || typeof tools?.registered === 'function'
 
   if (!hasGet) {
     if (hasRegistered) return hasRegisteredAutomationTool(ctx, tools!, scope)
