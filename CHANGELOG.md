@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.4] - 2026-12-26
+
+### Host Compatibility
+
+- **Verified compatibility with DeepSeek Harness `0.4.0-alpha.2`**: scheduled tasks, the sidebar switcher, task views, and plugin details settings now run and pass checks on DeepSeek Harness `0.4.0-alpha.2` while continuing to support `0.2.2-rc.1` through `0.4.x` (`<0.5.0-0`). Existing tasks and settings require no migration.
+
 ## [1.2.3] - 2026-12-24
 
 ### Bug Fixes
