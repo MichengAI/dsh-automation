@@ -93,7 +93,7 @@ async function ensureToolRuntimeReady(ctx) {
   }
 }
 
-const hostVersion = process.env.DSH_TEST_VERSION ?? "0.4.0-alpha.1";
+const hostVersion = process.env.DSH_TEST_VERSION ?? "0.4.0-alpha.2";
 const sessionHeaderVersion = 4;
 
 test(`${hostVersion} 真实 Connection 在插件作用域注册和卸载自动化 RPC`, async (t) => {
