@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.5] - 2026-12-27
+
+### Host Compatibility
+
+- **Verified compatibility with DeepSeek Harness `0.4.0-rc.1`**: scheduled tasks, the sidebar switcher, task views, and plugin details settings now run cleanly on DeepSeek Harness `0.4.0-rc.1` while continuing to support `0.2.2-rc.1` through `0.4.x` (`<0.5.0-0`). Existing tasks and settings require no migration.
+- **Improved multi-plugin compatibility on `0.4.0-rc.1`**: updated plugin type declarations to match the latest DeepSeek Harness message-source conventions so Automation works smoothly alongside other plugins.
+
 ## [1.2.4] - 2026-12-26
 
 ### Host Compatibility
