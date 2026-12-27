@@ -56,7 +56,7 @@ export interface AutomationMessageSource {
     readonly runId: string;
     readonly scheduledFor: string;
 }
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
     interface MessageSourceMap {
         automation: AutomationMessageSource;
     }

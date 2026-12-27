@@ -43,13 +43,6 @@ declare module '@deepseek-ai/dsh-agent-default-model' {}
 declare module '@deepseek-ai/dsh-permission-presets' {}
 declare module '@deepseek-ai/dsh-client-connection' {}
 
-declare module '@deepseek-ai/dsh-llm' {
-  export function createUserMessage(value: {
-    content: readonly { type: 'text'; text: string }[]
-    source: unknown
-  }): unknown
-}
-
 declare module '@deepseek-ai/dsh-client-ui-primitives' {
   import type { ButtonHTMLAttributes, ReactNode } from 'react'
   export type ButtonVariant = 'primary' | 'ghost' | 'outline' | 'toolbar'
